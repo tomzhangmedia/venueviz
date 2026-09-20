@@ -1,0 +1,2098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VEN-VIZ BETA</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#ffffff; color:#fff; font-family:'Courier New',monospace; overflow:hidden; }
+canvas { display:block; }
+
+/* HUD */
+#hud { position:fixed; top:0; left:0; padding:14px 18px; pointer-events:none; z-index:10; }
+.t1 { font-size:10px; letter-spacing:.18em; color:#333; text-transform:uppercase; }
+.t2 { font-size:12px; letter-spacing:.08em; color:#111; }
+.t3 { font-size:9px; color:#555; margin-top:2px; }
+
+/* STATUS */
+#info { position:fixed; top:14px; right:18px; text-align:right; pointer-events:none; z-index:10; }
+.ir { font-size:9px; color:#333; letter-spacing:.07em; line-height:2.1; }
+.ir span { color:#666; }
+.ir.live span { color:#2a7a2a; }
+
+/* BOTTOM BAR */
+#bar { position:fixed; bottom:0; left:0; right:0; padding:10px 18px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; background:linear-gradient(transparent,rgba(0,0,0,.95)); z-index:10; }
+.btn { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.09); color:#555; padding:5px 10px; font-family:'Courier New',monospace; font-size:9px; letter-spacing:.1em; cursor:pointer; transition:all .12s; text-transform:uppercase; border-radius:2px; white-space:nowrap; }
+.btn:hover { background:rgba(255,255,255,.09); color:#aaa; border-color:rgba(255,255,255,.2); }
+.btn.on  { background:rgba(55,130,255,.14); border-color:rgba(55,130,255,.45); color:#5aa0ff; }
+.btn.grn { background:rgba(50,180,80,.12); border-color:rgba(50,180,80,.4); color:#4aba60; }
+.btn.grn:hover { background:rgba(50,180,80,.22); }
+.btn.amber { background:rgba(255,160,30,.1); border-color:rgba(255,160,30,.35); color:#ffa01e; }
+.sep { color:#1a1a1a; font-size:9px; flex-shrink:0; }
+input[type=file] { display:none; }
+
+/* SCREEN VIDEO BUTTONS — injected dynamically after MVR load */
+#screen-btns { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+
+/* DROPZONE */
+#dropzone { position:fixed; inset:0; display:none; background:rgba(10,12,18,.94); z-index:50; align-items:center; justify-content:center; flex-direction:column; gap:16px; }
+#dropzone.open { display:flex; }
+.dz-box { border:1px dashed rgba(55,130,255,.4); padding:36px 54px; border-radius:4px; text-align:center; pointer-events:none; max-width:460px; }
+.dz-box h2 { font-size:12px; letter-spacing:.2em; color:#5aa0ff; text-transform:uppercase; margin-bottom:10px; }
+.dz-box p { font-size:10px; color:#444; line-height:2.2; }
+.dz-close { font-size:9px; color:#333; cursor:pointer; pointer-events:all; }
+.dz-close:hover { color:#888; }
+
+/* MANUAL SCREEN FORM */
+#screenform-overlay { position:fixed; inset:0; display:none; background:rgba(10,12,18,.94); z-index:50; align-items:center; justify-content:center; }
+#screenform-overlay .dz-box { pointer-events:all; text-align:left; max-width:320px; }
+.field { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; }
+.field label { font-size:8px; letter-spacing:.12em; color:#666; text-transform:uppercase; }
+.field input, .field select {
+  background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.15); color:#eee;
+  padding:6px 8px; font-family:'Courier New',monospace; font-size:11px; border-radius:2px;
+}
+.field-row { display:flex; gap:8px; }
+.field-row .field { flex:1; }
+.screen-row { display:flex; justify-content:space-between; align-items:center; padding:4px 0; font-size:9px; color:#888; border-bottom:1px solid rgba(255,255,255,.06); }
+.screen-row button { background:none; border:none; color:#c66; cursor:pointer; font-size:9px; text-transform:uppercase; letter-spacing:.08em; }
+.screen-row button:hover { color:#e88; }
+
+/* LAYERS PANEL */
+#layers-panel { position:fixed; top:50px; right:18px; background:rgba(12,14,20,.97); border:1px solid #1a1a22; padding:12px 14px; min-width:200px; z-index:10; display:none; max-height:72vh; overflow-y:auto; }
+#layers-panel h3 { font-size:8px; letter-spacing:.2em; color:#333; text-transform:uppercase; margin-bottom:10px; }
+.lrow { display:flex; align-items:center; gap:8px; margin-bottom:7px; cursor:pointer; }
+.ldot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.lname { font-size:9px; color:#555; flex:1; }
+.lrow.on .lname { color:#aaa; }
+.lcount { font-size:8px; color:#2a2a2a; }
+
+/* CUE PANEL */
+#cue-panel { position:fixed; top:50px; left:18px; background:rgba(12,14,20,.97); border:1px solid #1a1a22; padding:14px 16px; min-width:280px; z-index:10; display:none; }
+#cue-panel h3 { font-size:8px; letter-spacing:.2em; color:#333; text-transform:uppercase; margin-bottom:10px; }
+#cue-transport { display:flex; gap:8px; align-items:center; margin-bottom:10px; }
+#cue-progress-wrap { flex:1; height:6px; background:#1a1e28; border-radius:3px; overflow:hidden; cursor:pointer; }
+#cue-bar-fill { height:100%; background:linear-gradient(90deg,#2255cc,#5aa0ff); width:0%; transition:width .08s linear; }
+#cue-time-display { font-size:9px; color:#444; width:38px; text-align:right; font-variant-numeric:tabular-nums; }
+#cue-list { display:flex; flex-direction:column; gap:4px; max-height:52vh; overflow-y:auto; }
+.crow { display:flex; align-items:center; gap:8px; cursor:pointer; padding:5px 6px; border-radius:2px; border-left:2px solid transparent; }
+.crow:hover { background:rgba(255,255,255,.04); }
+.crow.playing { background:rgba(55,130,255,.1); border-left-color:#5aa0ff; }
+.crow.next { background:rgba(255,160,30,.05); border-left-color:rgba(255,160,30,.4); }
+.cnum  { font-size:9px; color:#2a2a2a; width:22px; flex-shrink:0; }
+.cname { font-size:9px; color:#555; flex:1; }
+.crow.playing .cname { color:#8abcff; }
+.crow.next    .cname { color:#cc8822; }
+.ctime { font-size:8px; color:#2a2a2a; width:32px; text-align:right; }
+.cswatch { display:flex; gap:2px; flex-shrink:0; }
+.cs { width:5px; height:5px; border-radius:1px; }
+
+/* TOOLTIP */
+#tooltip { position:fixed; pointer-events:none; z-index:20; background:rgba(12,14,20,.97); border:1px solid #222; padding:8px 12px; font-size:9px; color:#777; line-height:1.9; display:none; max-width:260px; }
+#tooltip.show { display:block; }
+#tooltip strong { color:#ccc; display:block; margin-bottom:3px; font-size:10px; }
+
+/* STATUS MSG */
+#status-msg { position:fixed; bottom:50px; left:50%; transform:translateX(-50%); font-size:9px; color:#2a4a2a; letter-spacing:.12em; pointer-events:none; z-index:5; background:rgba(12,14,20,.92); padding:4px 14px; border-radius:2px; border:1px solid #1a2a1a; transition:opacity .4s; }
+#status-msg:empty { opacity:0; }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="t1">VEN-VIZ BETA</div>
+</div>
+
+<div id="info">
+  <div class="ir" id="ir-geo">GEO <span>—</span></div>
+  <div class="ir" id="ir-lx">LX  <span>—</span></div>
+  <div class="ir" id="ir-venue">VEN <span>—</span></div>
+</div>
+
+<div id="bar">
+  <button class="btn grn" id="btn-load-mvr">☁ Load MVR</button>
+  <button class="btn grn" id="btn-add-screen">+ Screen</button>
+  <button class="btn" id="btn-layers" style="display:none">LAYERS</button>
+  <span class="sep" id="sep-screens" style="display:none">|</span>
+  <div id="screen-btns"></div>
+  <span class="sep" id="sep-share" style="display:none">|</span>
+  <button class="btn" id="btn-share-link" style="display:none">🔗 Copy Share Link</button>
+  <button class="btn" id="btn-export-config" style="display:none">⇩ Export Config</button>
+  <label class="btn" for="input-import-config" id="lbl-import-config" style="display:none">⇧ Import Config</label>
+  <input type="file" id="input-import-config" accept=".json">
+  <span class="sep" id="sep-cue" style="display:none">|</span>
+  <label class="btn amber" for="input-cue" id="lbl-cue">♪ Load Cues</label>
+  <input type="file" id="input-cue" accept=".json">
+  <button class="btn" id="btn-cues" style="display:none">CUES</button>
+  <span class="sep">|</span>
+  <button class="btn on" data-view="iso">ISO</button>
+  <button class="btn"    data-view="front">FRONT</button>
+  <button class="btn"    data-view="top">TOP</button>
+  <button class="btn"    data-view="side">SIDE</button>
+  <button class="btn"    data-view="foh">FOH</button>
+  <button class="btn"    data-view="crowdHi" title="Elevated view from house-left crowd">CROWD HI</button>
+  <button class="btn"    data-view="crowdLo" title="Ground-level view from center crowd, looking up">CROWD LO</button>
+  <span class="sep">|</span>
+  <button class="btn" id="btn-beams">BEAMS</button>
+  <button class="btn on" id="btn-geo">GEO</button>
+</div>
+
+<div id="dropzone">
+  <div class="dz-box">
+    <h2>Load MVR File</h2>
+    <p>
+      Drag &amp; drop or browse.<br>
+      Load order: <strong style="color:#7ab4ff">GEO.mvr</strong> → <strong style="color:#7ab4ff">LX.mvr</strong> → <strong style="color:#7ab4ff">VENUE.mvr</strong><br>
+      All three can be selected at once.
+    </p>
+    <br>
+    <label class="btn grn" for="input-mvr" style="pointer-events:all;cursor:pointer">Browse</label>
+    <input type="file" id="input-mvr" accept=".mvr,.zip" multiple>
+  </div>
+  <div class="dz-close" id="btn-close-dz">[ close ]</div>
+</div>
+
+<div id="screenform-overlay">
+  <div class="dz-box">
+    <h2>Add Screen</h2>
+    <div class="field">
+      <label>Label</label>
+      <input type="text" id="sf-label" value="Screen">
+    </div>
+    <div class="field">
+      <label>Orientation</label>
+      <select id="sf-orient">
+        <option value="vertical">Vertical wall (faces downstage)</option>
+        <option value="horizontal">Horizontal floor (faces up)</option>
+      </select>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Width (ft)</label>
+        <input type="number" id="sf-width" step="0.01" placeholder="e.g. 59.05">
+      </div>
+      <div class="field">
+        <label id="sf-dim2-label">Height (ft)</label>
+        <input type="number" id="sf-dim2" step="0.01" placeholder="e.g. 32.81">
+      </div>
+    </div>
+    <div class="field">
+      <label>Attach to (auto-position)</label>
+      <select id="sf-attach">
+        <option value="none">None — use Pos X/Y/Z below</option>
+      </select>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Pos X (SR-/SL+)</label>
+        <input type="number" id="sf-x" step="0.01" value="0">
+      </div>
+      <div class="field">
+        <label>Pos Y (base ht)</label>
+        <input type="number" id="sf-y" step="0.01" value="0">
+      </div>
+      <div class="field">
+        <label>Pos Z (DS-/US+)</label>
+        <input type="number" id="sf-z" step="0.01" value="0">
+      </div>
+    </div>
+    <div class="field">
+      <label>Yaw (deg, 0 = facing straight downstage)</label>
+      <input type="number" id="sf-yaw" step="1" value="0">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button class="btn grn" id="sf-add" style="flex:1;pointer-events:all">Add Screen</button>
+      <button class="btn" id="sf-close" style="flex:1;pointer-events:all">Close</button>
+    </div>
+    <div id="sf-list"></div>
+  </div>
+</div>
+
+<div id="layers-panel"><h3>Layers</h3><div id="layer-list"></div></div>
+
+<div id="cue-panel">
+  <h3>Cue Sequence</h3>
+  <div id="cue-transport">
+    <button class="btn grn" id="btn-play" style="padding:4px 12px">▶ PLAY</button>
+    <button class="btn"     id="btn-stop" style="padding:4px 10px">■ STOP</button>
+    <div id="cue-progress-wrap" title="Click to scrub">
+      <div id="cue-bar-fill"></div>
+    </div>
+    <div id="cue-time-display">0:00</div>
+  </div>
+  <div id="cue-list"></div>
+</div>
+
+<div id="tooltip"></div>
+<div id="status-msg" id="status-msg"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+'use strict';
+
+// ── UTILS ─────────────────────────────────────────────────────────────────────
+function $id(id)  { return document.getElementById(id); }
+function status(msg) { var e = $id('status-msg'); if (e) e.textContent = msg; }
+
+// ── THREE.JS SCENE ────────────────────────────────────────────────────────────
+var scene    = new THREE.Scene();
+scene.background = new THREE.Color(0xffffff);
+scene.fog        = null; // disabled for white bg // new THREE.Fog(0xffffff, 200, 440);
+
+var camera   = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 2000);
+var renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+// ── MVR COORDINATE REMAP ──────────────────────────────────────────────────────
+// MVR / Vectorworks: X=SR→SL, Y=upstage(+), Z=height(+), units=mm
+// Three.js scene:    X=SR→SL, Y=up(+),      Z=upstage(-), units=feet
+// Stage centre Y = 7499mm (24.6ft) confirmed from fixture analysis
+var MM = 1 / 304.8;
+var STAGE_Y_MM = 7499;
+
+// parseMVRMatrix: for ABSOLUTE world positions (top-level layer instances, fixtures).
+// Subtracts STAGE_Y_MM to centre the scene on stage.
+function parseMVRMatrix(str) {
+  var g = [];
+  var rx = /\{([^}]+)\}/g, m;
+  while ((m = rx.exec(str)) !== null) g.push(m[1].split(',').map(Number));
+  if (g.length < 4) return null;
+  var tx = g[3][0] * MM,  ty = g[3][2] * MM,  tz = g[3][1] * MM - STAGE_Y_MM * MM;
+  return new THREE.Matrix4().set(
+    g[0][0], g[2][0], g[1][0], tx,
+    g[0][2], g[2][2], g[1][2], ty,
+    g[0][1], g[2][1], g[1][1], tz,
+    0, 0, 0, 1
+  );
+}
+
+// parseMVRMatrixRel: for RELATIVE symdef-nested offsets.
+// Does NOT subtract STAGE_Y — these are offsets from a parent, not absolute positions.
+function parseMVRMatrixRel(str) {
+  var g = [];
+  var rx = /\{([^}]+)\}/g, m;
+  while ((m = rx.exec(str)) !== null) g.push(m[1].split(',').map(Number));
+  if (g.length < 4) return null;
+  var tx = g[3][0] * MM,  ty = g[3][2] * MM,  tz = g[3][1] * MM;
+  return new THREE.Matrix4().set(
+    g[0][0], g[2][0], g[1][0], tx,
+    g[0][2], g[2][2], g[1][2], ty,
+    g[0][1], g[2][1], g[1][1], tz,
+    0, 0, 0, 1
+  );
+}
+
+// For GLB objects: they are already exported in Three.js/glTF Y-up space.
+// The MVR rotation is in Z-up space, but the GLB's node matrix already converts
+// from Z-up VW space to Y-up glTF space. So we apply the MVR rotation WITHOUT
+// the Y<->Z swap (which would double-rotate). We only remap the translation.
+// Scale: GLBs are in meters, scene is in feet. Scale = 1000/304.8 = 3.2808.
+var GLB_SCALE = 1000 / 304.8;
+
+function applyMVRMatrixToGLB(obj, str) {
+  var g = [];
+  var rx = /\{([^}]+)\}/g, m;
+  while ((m = rx.exec(str)) !== null) g.push(m[1].split(',').map(Number));
+  if (g.length < 4) { obj.scale.setScalar(GLB_SCALE); return; }
+
+  // Translation: MVR X→Three X, MVR Z(height)→Three Y, MVR Y(depth)→Three Z
+  var tx = g[3][0] * MM,  ty = g[3][2] * MM,  tz = g[3][1] * MM - STAGE_Y_MM * MM;
+
+  // Rotation: GLB is already Y-up. MVR rotation cols are (X,Y,Z) in Z-up space.
+  // To convert a Z-up rotation to Y-up, we conjugate with the swap matrix T.
+  // For common cases (identity, 180-around-vertical): the result keeps X, swaps Y/Z signs.
+  // Full formula: R_three = T * R_mvr * T   where T=[[1,0,0],[0,0,1],[0,1,0]]
+  // Resulting 3x3 Three rotation from MVR cols g[0](X-axis), g[1](Y-axis), g[2](Z-axis):
+  //   Three R col 0 (X) = (g[0][0],  g[0][2],  g[0][1])
+  //   Three R col 1 (Y) = (g[2][0],  g[2][2],  g[2][1])
+  //   Three R col 2 (Z) = (g[1][0],  g[1][2],  g[1][1])
+  // Scale baked into upper-left 3x3
+  var s = GLB_SCALE;
+  var mat4 = new THREE.Matrix4().set(
+    g[0][0]*s, g[2][0]*s, g[1][0]*s, tx,
+    g[0][2]*s, g[2][2]*s, g[1][2]*s, ty,
+    g[0][1]*s, g[2][1]*s, g[1][1]*s, tz,
+    0, 0, 0, 1
+  );
+  obj.applyMatrix4(mat4);
+}
+
+// ── COLOR UTILS ───────────────────────────────────────────────────────────────
+function xyYtoRGB(x, y, Y) {
+  // CIE xyY → linear sRGB
+  if (Y < 0.001) return new THREE.Color(0.6, 0.6, 0.6);
+  var Yn = Y / 100, X = (Yn / y) * x, Z = (Yn / y) * (1 - x - y);
+  var r =  3.2406 * X - 1.5372 * Yn - 0.4986 * Z;
+  var g2 = -0.9689 * X + 1.8758 * Yn + 0.0415 * Z;
+  var b =  0.0557 * X - 0.2040 * Yn + 1.0570 * Z;
+  function gc(v) { v = Math.max(0, Math.min(1, v)); return v > 0.0031308 ? 1.055 * Math.pow(v, 1/2.4) - 0.055 : 12.92 * v; }
+  return new THREE.Color(gc(r), gc(g2), gc(b));
+}
+function parseMVRColor(str) {
+  if (!str) return new THREE.Color(1, 1, 1);
+  str = str.trim();
+  if (str[0] === '#') return new THREE.Color(str);
+  var p = str.split(',').map(Number);
+  return (p.length === 3 && !isNaN(p[0])) ? xyYtoRGB(p[0], p[1], p[2]) : new THREE.Color(1, 1, 1);
+}
+
+// ── FIXTURE CLASSIFICATION ────────────────────────────────────────────────────
+function classify(name, gdtf) {
+  var s = ((name || '') + ' ' + (gdtf || '')).toLowerCase();
+  if (/pixel|batten/.test(s))          return 'pixel';
+  if (/strike|strobe/.test(s))         return 'strobe';
+  if (/laser|kkvant|beyond|pangolin/.test(s)) return 'laser';
+  if (/explo|flamer|prodigy|mystic/.test(s))  return 'sfx';
+  if (/forte|domino|profile/.test(s))  return 'profile';
+  if (/axiom|hybrid|wash/.test(s))     return 'wash';
+  if (/beam/.test(s))                  return 'beam';
+  return 'generic';
+}
+
+// ── GLTF LOADER ───────────────────────────────────────────────────────────────
+var gltfLoader = null;
+var glbQueue = [];
+(function () {
+  var s = document.createElement('script');
+  s.src = 'https://cdn.jsdelivr.net/npm/three@0.134.0/examples/js/loaders/GLTFLoader.js';
+  s.onload = function () {
+    gltfLoader = new THREE.GLTFLoader();
+    glbQueue.forEach(function (p) { _loadGLBBytes(p.bytes, p.cb); });
+    glbQueue = [];
+  };
+  document.head.appendChild(s);
+})();
+
+function _loadGLBBytes(bytes, cb) {
+  var url = URL.createObjectURL(new Blob([bytes], { type: 'model/gltf-binary' }));
+  gltfLoader.load(url, function (g) { URL.revokeObjectURL(url); cb(g.scene); },
+    null, function (e) { URL.revokeObjectURL(url); cb(null); });
+}
+function loadGLBBytes(bytes, cb) {
+  if (!gltfLoader) { glbQueue.push({ bytes: bytes, cb: cb }); return; }
+  _loadGLBBytes(bytes, cb);
+}
+function loadGLBFromZip(zip, fname, cb) {
+  var f = zip.file(fname);
+  if (!f) { cb(null); return; }
+  f.async('arraybuffer').then(function (b) { loadGLBBytes(b, cb); })
+    .catch(function () { cb(null); });
+}
+
+// ── SCREEN SURFACE REGISTRY ───────────────────────────────────────────────────
+// Screen registry: key → { meshes: [THREE.Mesh], videoMat: null, projection: null }
+// v24: screens are no longer procedural planes. The actual MVR panel GLBs are
+// loaded and used as the video surfaces, so screen orientation always follows
+// the MVR geometry instead of a guessed/hard-coded cylinder.
+var screens = {};
+
+function ensureScreenRecord(key) {
+  if (!screens[key]) screens[key] = { meshes: [], videoMat: null, projection: null };
+  return screens[key];
+}
+
+// Green test-pattern grid shown on a screen's front face before any media is
+// loaded — makes an un-fed screen obviously present instead of an invisible plane.
+function makeGridPlaceholderTexture(aspect) {
+  aspect = aspect || 1.78;
+  var w = 512, h = Math.max(64, Math.round(w / aspect));
+  var canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  var ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#04120a';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#1c8a4a';
+  ctx.lineWidth = 1;
+  var cols = 8, rows = Math.max(2, Math.round(cols / aspect));
+  for (var i = 1; i < cols; i++) {
+    var x = i * w / cols;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (var j = 1; j < rows; j++) {
+    var y = j * h / rows;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  ctx.strokeStyle = '#3fe07a';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, w - 4, h - 4);
+  var tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
+function makeScreenDarkMat(aspect) {
+  return new THREE.MeshStandardMaterial({
+    color: 0xffffff, emissive: new THREE.Color(0x0e3a1c), emissiveIntensity: 0.55,
+    roughness: 0.9, metalness: 0.0, side: THREE.FrontSide,
+    map: makeGridPlaceholderTexture(aspect)
+  });
+}
+
+// A screen only shows video/grid on its FRONT face (see FrontSide above) — this
+// adds a plain gray-fill mesh sharing the same geometry/transform so looking at
+// the back of a screen reads as "the back of a screen," not empty space or a
+// mirrored video.
+function addScreenBackfill(frontMesh) {
+  var backMat = new THREE.MeshStandardMaterial({
+    color: 0x50545c, roughness: 0.92, metalness: 0.04, side: THREE.BackSide
+  });
+  var backMesh = new THREE.Mesh(frontMesh.geometry, backMat);
+  backMesh.name = frontMesh.name + '_backfill';
+  frontMesh.add(backMesh);
+  return backMesh;
+}
+
+// Known screen plane definitions from MVR analysis.
+// Positions in Three.js feet. All planes face -Z (toward audience at negative Z).
+// Plane geometry faces +Z by default; rotation.y = PI flips it to face -Z.
+// ── DYNAMIC SCREEN PLANE DISCOVERY ──────────────────────────────────────────
+// Screen planes are created automatically from MVR panel world positions.
+// Works for any venue — no hardcoding needed.
+
+// Accumulated panel data per screen key: {pos:[x,y,z], face:[fx,fy,fz]}
+var screenPanelPositions = {};  // key → [ {pos,face}, ... ]
+
+// Classify a symdef as a "screen panel" by name keywords.
+// These symdefs' GLBs should be skipped (plane covers them) and their
+// positions used to compute the screen plane bounds.
+function isScreenPanelSymdef(name) {
+  var n = (name || '').toLowerCase();
+  return /absen|jp[0-9]|pixel line|pixel batten|led panel|screen panel|vx panel|p[0-9]\./.test(n)
+      || (n.indexOf('jp') >= 0 && n.indexOf('1000') >= 0)
+      || (n.indexOf('absen') >= 0);
+}
+
+// Build screen surface from accumulated panel {pos,face} data.
+// Flat wall → PlaneGeometry. Curved arc → CylinderGeometry.
+// Orientation is taken from the MVR matrices themselves:
+// each panel records its world-space face normal when parsed, and the screen
+// surface is aimed to the average of those normals. No show-specific turret
+// rotations are hard-coded here.
+function averagePanelFace(entries) {
+  var fx = 0, fz = 0;
+  entries.forEach(function(e) {
+    if (!e.face) return;
+    fx += e.face[0];
+    fz += e.face[2];
+  });
+  var len = Math.sqrt(fx*fx + fz*fz);
+  if (len < 0.001) return { x: 0, z: -1 };
+  return { x: fx/len, z: fz/len };
+}
+
+function unwrapAngles(angles) {
+  if (angles.length <= 1) return angles;
+  angles.sort(function(a,b){ return a-b; });
+  var bestStart = 0, bestGap = -1;
+  for (var i=0; i<angles.length; i++) {
+    var a0 = angles[i];
+    var a1 = (i === angles.length-1) ? angles[0] + Math.PI*2 : angles[i+1];
+    var gap = a1 - a0;
+    if (gap > bestGap) { bestGap = gap; bestStart = (i+1) % angles.length; }
+  }
+  var out = [];
+  for (var j=0; j<angles.length; j++) {
+    var a = angles[(bestStart+j) % angles.length];
+    if (j > 0 && a < out[j-1]) a += Math.PI*2;
+    out.push(a);
+  }
+  return out;
+}
+
+function buildScreenPlaneFromPositions(key) {
+  var entries = screenPanelPositions[key];
+  if (!entries || entries.length === 0) return;
+
+  var PANEL_FT = 3.2808;
+  var face = averagePanelFace(entries);
+
+  // Bounding box (Y for height, XZ for shape detection)
+  var xMin=Infinity,xMax=-Infinity,yMin=Infinity,yMax=-Infinity,zMin=Infinity,zMax=-Infinity;
+  entries.forEach(function(e){
+    var p=e.pos;
+    if(p[0]<xMin)xMin=p[0]; if(p[0]>xMax)xMax=p[0];
+    if(p[1]<yMin)yMin=p[1]; if(p[1]>yMax)yMax=p[1];
+    if(p[2]<zMin)zMin=p[2]; if(p[2]>zMax)zMax=p[2];
+  });
+
+  var xSpan=xMax-xMin, zSpan=zMax-zMin;
+  var cy = (yMin+yMax)/2;
+  var h  = (yMax-yMin)+PANEL_FT;
+  var isCurved = (zSpan > 1.0) && (xSpan > 2.0);
+
+  var mat = makeScreenDarkMat((xSpan + PANEL_FT) / h);
+  var mesh;
+
+  if (!isCurved) {
+    // ── FLAT WALL ─────────────────────────────────────────────────────────────
+    var cx=(xMin+xMax)/2, cz=(zMin+zMax)/2;
+    var w=xSpan+PANEL_FT;
+    mesh = new THREE.Mesh(new THREE.PlaneGeometry(w,h), mat);
+    mesh.position.set(cx,cy,cz);
+    // PlaneGeometry faces +Z; after rotateY, normal = (sinY, 0, cosY).
+    mesh.rotation.y = Math.atan2(face.x, face.z);
+
+  } else {
+    // ── CURVED ARC ────────────────────────────────────────────────────────────
+    // Deduplicate to unique columns (one entry per column, ignoring stacked panels)
+    var colMap = {};
+    entries.forEach(function(e){
+      var k = Math.round(e.pos[0]*2)+','+Math.round(e.pos[2]*2);
+      if (!colMap[k]) colMap[k] = e;
+    });
+    var cols = Object.values(colMap);
+    var nCols = cols.length;
+    var px = cols.map(function(c){return c.pos[0];});
+    var pz = cols.map(function(c){return c.pos[2];});
+
+    // Least-squares circle fit through all column XZ positions
+    var A = [], b = [];
+    for (var i=0;i<nCols;i++) { A.push([px[i],pz[i],1]); b.push(px[i]*px[i]+pz[i]*pz[i]); }
+    var At = [[0,0,0],[0,0,0],[0,0,0]];
+    var Atb = [0,0,0];
+    for (var i=0;i<nCols;i++) {
+      for (var r=0;r<3;r++) { Atb[r]+=A[i][r]*b[i]; for (var c2=0;c2<3;c2++) At[r][c2]+=A[i][r]*A[i][c2]; }
+    }
+    function det3(m){ return m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]); }
+    var D = det3(At);
+    var arcCx, arcCz, R;
+    if (Math.abs(D) < 1e-8) {
+      arcCx=(xMin+xMax)/2; arcCz=(zMin+zMax)/2; R=Math.max(xSpan,zSpan)/2;
+    } else {
+      function replaceCol(M,col,v){var N=M.map(function(r){return r.slice();});for(var i=0;i<3;i++)N[i][col]=v[i];return N;}
+      var sol0 = det3(replaceCol(At,0,Atb))/D;
+      var sol1 = det3(replaceCol(At,1,Atb))/D;
+      var sol2 = det3(replaceCol(At,2,Atb))/D;
+      arcCx = sol0/2; arcCz = sol1/2;
+      R = Math.sqrt(Math.max(0, sol2+arcCx*arcCx+arcCz*arcCz));
+    }
+
+    // Three.CylinderGeometry uses x=sin(theta), z=cos(theta).
+    // Therefore the center of the screen face should be theta=atan2(face.x, face.z).
+    var thetaFace = Math.atan2(face.x, face.z);
+
+    // Use actual column positions for arc width when they are reliable; fall back
+    // to panel count for partial rings. This keeps DS/US screens matching MVR data.
+    var rawAngles = cols.map(function(c){ return Math.atan2(c.pos[0]-arcCx, c.pos[2]-arcCz); });
+    var uw = unwrapAngles(rawAngles);
+    var measuredSpan = (uw.length > 1) ? (uw[uw.length-1] - uw[0]) : 0;
+    var arcSpan = measuredSpan + (PANEL_FT / Math.max(R, 0.001));
+    if (!isFinite(arcSpan) || arcSpan < Math.PI/8) {
+      arcSpan = (nCols >= 5) ? Math.PI : (nCols <= 3 ? Math.PI/2 : Math.PI*(nCols-1)/8);
+    }
+    arcSpan = Math.max(Math.PI/6, Math.min(Math.PI, arcSpan));
+    var thetaStart = thetaFace - arcSpan/2;
+
+    mat.side = THREE.DoubleSide;
+    mesh = new THREE.Mesh(new THREE.CylinderGeometry(R,R,h,nCols,1,true,thetaStart,arcSpan), mat);
+    mesh.position.set(arcCx, cy, arcCz);
+  }
+
+  mesh.name = 'screen_plane_'+key;
+  mesh.userData.mvrFace = face;
+  if (!isCurved) addScreenBackfill(mesh);
+
+  if (screens[key] && screens[key].plane) {
+    geoGroup.remove(screens[key].plane);
+    if (screens[key].plane.geometry) screens[key].plane.geometry.dispose();
+    geoGroup.add(mesh);
+    screens[key].plane = mesh;
+    if (screens[key].videoMat) mesh.material = screens[key].videoMat;
+  } else {
+    geoGroup.add(mesh);
+    screens[key] = { plane: mesh, videoMat: null };
+  }
+}
+
+function registerScreenMesh(key, mesh) {
+  // v24: keep the real MVR panel geometry visible and use it as the screen.
+  // This makes the media surface inherit the exact MVR transform/orientation.
+  var sc = ensureScreenRecord(key);
+  if (sc.meshes.indexOf(mesh) < 0) sc.meshes.push(mesh);
+  if (sc.videoMat) {
+    mesh.material = sc.videoMat;
+  } else {
+    mesh.material = new THREE.MeshStandardMaterial({
+      color: 0x030406, emissive: new THREE.Color(0x010203),
+      emissiveIntensity: 0.04, roughness: 0.9, side: THREE.DoubleSide
+    });
+  }
+}
+
+function makeProjectedScreenMaterial(tex, projection) {
+  // One shared material per screen group. UVs are generated from world position
+  // so the video spans the whole MVR panel array instead of repeating per panel.
+  var mat = new THREE.ShaderMaterial({
+    uniforms: {
+      map: { value: tex },
+      center: { value: projection.center.clone() },
+      uAxis: { value: projection.uAxis.clone() },
+      vAxis: { value: projection.vAxis.clone() },
+      width: { value: Math.max(projection.width, 0.001) },
+      height: { value: Math.max(projection.height, 0.001) },
+      brightness: { value: 1.0 }
+    },
+    vertexShader: [
+      'varying vec3 vWorldPos;',
+      'void main() {',
+      '  vec4 wp = modelMatrix * vec4(position, 1.0);',
+      '  vWorldPos = wp.xyz;',
+      '  gl_Position = projectionMatrix * viewMatrix * wp;',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'uniform sampler2D map;',
+      'uniform vec3 center;',
+      'uniform vec3 uAxis;',
+      'uniform vec3 vAxis;',
+      'uniform float width;',
+      'uniform float height;',
+      'uniform float brightness;',
+      'varying vec3 vWorldPos;',
+      'void main() {',
+      '  vec2 uv;',
+      '  uv.x = dot(vWorldPos - center, uAxis) / width + 0.5;',
+      '  uv.y = dot(vWorldPos - center, vAxis) / height + 0.5;',
+      '  vec4 c = texture2D(map, uv);',
+      '  gl_FragColor = vec4(c.rgb * brightness, c.a);',
+      '}'
+    ].join('\n'),
+    side: THREE.FrontSide,
+    transparent: false
+  });
+  return mat;
+}
+
+// ── STATIC SCENE ─────────────────────────────────────────────────────────────
+var gndMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.0 });
+var gnd = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), gndMat);
+gnd.rotation.x = -Math.PI / 2;
+scene.add(gnd);
+
+// Blank on load — no placeholder stage geometry. Venue geometry comes from
+// an MVR load or from manually-added screens (see MANUAL SCREEN ENTRY below).
+
+// Obvious XYZ origin gizmo, like a 3D DCC tool's axes indicator.
+// Red = X (SR/SL), Green = Y (up), Blue = Z (upstage/downstage).
+scene.add(new THREE.AxesHelper(20));
+
+// ── LIGHTS ────────────────────────────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0x202428, .8));
+var keyLight = new THREE.DirectionalLight(0x182848, .75);
+keyLight.position.set(0, 30, 50);
+keyLight.target.position.set(0, 14, 0);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+scene.add(keyLight); scene.add(keyLight.target);
+var mainGlow = new THREE.PointLight(0x1030aa, 0, 40);
+mainGlow.position.set(0, 18, -24);
+scene.add(mainGlow);
+
+// ── FIXTURE OBJECTS ───────────────────────────────────────────────────────────
+var fixtureObjects = [];
+var layerGroups = {};
+var mvrLayers = [];
+var LAYER_COLORS = ['#5aa0ff','#ff6644','#44dd88','#ffcc44','#cc88ff','#ff88cc','#44ccff','#88ff44','#ffaa44','#dd44aa'];
+var lci = 0;
+
+var BEAM_ANGLE = { pixel:.9, strobe:.65, laser:.025, sfx:.5, profile:.22, wash:.44, beam:.08, generic:.30 };
+var BEAM_LEN   = { pixel:9,  strobe:12,  laser:55,   sfx:7,  profile:24,  wash:20,  beam:34,  generic:12  };
+
+function makeFixtureGroup(type, col) {
+  var g = new THREE.Group();
+  var mat = new THREE.MeshStandardMaterial({
+    color: col.clone().multiplyScalar(.18),
+    emissive: col, emissiveIntensity: 0.0,   // dark until cue fires
+    metalness: .4, roughness: .6
+  });
+  if (type === 'pixel') {
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(2.9, .14, .14), mat));
+  } else if (type === 'strobe') {
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(.65, .2, .3), mat));
+  } else if (type === 'laser') {
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(.3, .3, .48), mat));
+  } else if (type === 'sfx') {
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(.14, .14, .58, 6), mat));
+  } else {
+    var h = new THREE.Mesh(new THREE.CylinderGeometry(.14, .18, .28, 8), mat);
+    h.rotation.x = Math.PI / 2;
+    var yoke = new THREE.Mesh(new THREE.TorusGeometry(.18, .03, 6, 10, Math.PI), mat);
+    yoke.rotation.x = Math.PI / 2;
+    var barrel = new THREE.Mesh(new THREE.BoxGeometry(.14, .14, .14), mat);
+    barrel.position.y = .18;
+    g.add(h); g.add(yoke); g.add(barrel);
+  }
+  var len = BEAM_LEN[type] || 12;
+  var cone = new THREE.Mesh(
+    new THREE.ConeGeometry(Math.tan(BEAM_ANGLE[type] || .3) * len, len, 10, 1, true),
+    new THREE.MeshBasicMaterial({ color: col.clone(), transparent: true,
+      opacity: type === 'laser' ? .18 : .05, side: THREE.BackSide, depthWrite: false })
+  );
+  cone.position.y = -len / 2;
+  cone.name = 'beam_cone';
+  cone.visible = false;
+  g.add(cone);
+  return g;
+}
+
+function placeFixture(fd, pg) {
+  var col  = parseMVRColor(fd.color);
+  var type = classify(fd.name, fd.gdtf);
+  var grp  = makeFixtureGroup(type, col);
+  grp.name = fd.name;
+  grp.userData = fd;
+  if (fd.matrix) grp.applyMatrix4(fd.matrix);
+  else grp.position.set(fd.tx, fd.ty, fd.tz);
+  pg.add(grp);
+  fixtureObjects.push({ grp: grp, type: type, col: col, fd: fd });
+}
+
+// ── GEO GROUP ────────────────────────────────────────────────────────────────
+var geoGroup = new THREE.Group();
+geoGroup.name = '_geo';
+scene.add(geoGroup);
+var geoVisible = true;
+// Screen planes are created dynamically when GEO MVR loads (see buildScreenPlaneFromPositions)
+
+// ── SYMDEF EXPANDER ───────────────────────────────────────────────────────────
+// Recursively walks symdef hierarchy, collecting { glb, worldMat } pairs
+function expandSymdef(uuid, symdefs, parentMat) {
+  var sd = symdefs[uuid];
+  if (!sd) return [];
+  var out = [];
+  sd.glbs.forEach(function (glb) {
+    out.push({ glb: glb, mat: parentMat ? parentMat.clone() : new THREE.Matrix4() });
+  });
+  sd.nested.forEach(function (n) {
+    var childMat = (n.mat ? n.mat.clone() : new THREE.Matrix4());
+    if (parentMat) childMat.premultiply(parentMat);
+    var sub = expandSymdef(n.ref, symdefs, childMat);
+    for (var i = 0; i < sub.length; i++) out.push(sub[i]);
+  });
+  return out;
+}
+
+// ── MVR PARSER ────────────────────────────────────────────────────────────────
+async function parseMVR(buffer, filename) {
+  // buffer is an ArrayBuffer — JSZip transfers ownership, so we can only read once
+  var zip, xmlStr;
+  try {
+    zip = await JSZip.loadAsync(buffer);
+    var xf = zip.file('GeneralSceneDescription.xml');
+    if (!xf) throw new Error('No GeneralSceneDescription.xml');
+    xmlStr = await xf.async('string');
+  } catch (e) {
+    console.error('MVR read error:', filename, e);
+    return null;
+  }
+
+  var doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+  if (doc.querySelector('parsererror')) {
+    console.error('XML parse error in', filename);
+    return null;
+  }
+
+  // ── Symdefs ────────────────────────────────────────────────────────────────
+  // Important: only read IMMEDIATE ChildList/Geometries children.
+  // The old code used querySelectorAll() from a Symdef, which recursively pulled in
+  // every nested child's Geometry3D and Symbol. That flattened the turret assemblies:
+  // truss/support GLBs were loaded once at the parent turret matrix and again through
+  // their real child matrices, so the visible truss orientation never matched the PDF.
+  function firstDirectChildByTag(parent, tag) {
+    for (var i = 0; i < parent.children.length; i++) {
+      if (parent.children[i].tagName === tag) return parent.children[i];
+    }
+    return null;
+  }
+  function directMatrixText(node) {
+    var m = firstDirectChildByTag(node, 'Matrix');
+    return (m && m.textContent.trim()) ? m.textContent.trim() : null;
+  }
+  function directSymdefMembers(node) {
+    var out = { glbs: [], nested: [] };
+    var containers = [];
+    var cl = firstDirectChildByTag(node, 'ChildList');
+    var ge = firstDirectChildByTag(node, 'Geometries');
+    if (cl) containers.push(cl);
+    if (ge && ge !== cl) containers.push(ge);
+    containers.forEach(function(container) {
+      for (var i = 0; i < container.children.length; i++) {
+        var ch = container.children[i];
+        if (ch.tagName === 'Geometry3D') {
+          var f = ch.getAttribute('fileName');
+          if (f) out.glbs.push(f);
+        } else if (ch.tagName === 'Symbol') {
+          var ref = (ch.getAttribute('symdef') || '').toUpperCase();
+          if (!ref) continue;
+          var ms = directMatrixText(ch);
+          out.nested.push({ ref: ref, mat: ms ? parseMVRMatrixRel(ms) : new THREE.Matrix4() });
+        }
+      }
+    });
+    return out;
+  }
+
+  var symdefs = {};
+  doc.querySelectorAll('Symdef').forEach(function (sd) {
+    var uuid = (sd.getAttribute('uuid') || '').toUpperCase();
+    var members = directSymdefMembers(sd);
+    symdefs[uuid] = { name: sd.getAttribute('name') || '', glbs: members.glbs, nested: members.nested };
+  });
+
+  // ── Parent map (to find layer name for each node) ──────────────────────────
+  var parentOf = new Map();
+  function buildParents(node) {
+    for (var i = 0; i < node.children.length; i++) {
+      var c = node.children[i];
+      parentOf.set(c, node);
+      buildParents(c);
+    }
+  }
+  buildParents(doc.documentElement);
+
+  function layerNameOf(node) {
+    var n = node;
+    while (n) {
+      if (n.tagName === 'Layer') return n.getAttribute('name') || '?';
+      n = parentOf.get(n);
+    }
+    return 'Unknown';
+  }
+
+  var layerMap = new Map();
+  function getLayer(name) {
+    if (!layerMap.has(name)) {
+      layerMap.set(name, { name: name, color: LAYER_COLORS[lci++ % LAYER_COLORS.length], items: [] });
+    }
+    return layerMap.get(name);
+  }
+
+  // ── Fixtures ───────────────────────────────────────────────────────────────
+  doc.querySelectorAll('Fixture').forEach(function (fx) {
+    var lname = layerNameOf(fx);
+    var matEl = fx.querySelector('Matrix');
+    var matStr = matEl ? matEl.textContent.trim() : null;
+    var matrix = matStr ? parseMVRMatrix(matStr) : null;
+    var pos = { tx: 0, ty: 0, tz: 0 };
+    if (matStr) {
+      var g = []; var rx = /\{([^}]+)\}/g, mm;
+      while ((mm = rx.exec(matStr)) !== null) g.push(mm[1].split(',').map(Number));
+      if (g.length >= 4) { pos.tx = g[3][0]*MM; pos.ty = g[3][2]*MM; pos.tz = g[3][1]*MM - STAGE_Y_MM*MM; }
+    }
+    getLayer(lname).items.push({
+      kind: 'fixture',
+      name:    fx.getAttribute('name') || 'Fixture',
+      gdtf:    (fx.querySelector('GDTFSpec')    || { textContent: '' }).textContent.trim(),
+      color:   (fx.querySelector('Color')       || { textContent: '' }).textContent.trim(),
+      fixId:   (fx.querySelector('FixtureID')   || { textContent: '' }).textContent.trim(),
+      unitNum: (fx.querySelector('UnitNumber')  || { textContent: '' }).textContent.trim(),
+      matrix: matrix, tx: pos.tx, ty: pos.ty, tz: pos.tz,
+      layerName: lname
+    });
+  });
+
+  // ── Scene Objects / Trusses ────────────────────────────────────────────────
+  doc.querySelectorAll('SceneObject, Truss').forEach(function (so) {
+    var lname = layerNameOf(so);
+    // Get the direct Matrix child (not nested ones)
+    var matEl = null;
+    for (var i = 0; i < so.children.length; i++) {
+      if (so.children[i].tagName === 'Matrix') { matEl = so.children[i]; break; }
+    }
+    var matStr = matEl ? matEl.textContent.trim() : null;
+    var parentMat = matStr ? parseMVRMatrix(matStr) : new THREE.Matrix4();
+
+    // Direct GLBs on this element
+    var directGlbs = [];
+    so.querySelectorAll('Geometry3D').forEach(function (g) {
+      var f = g.getAttribute('fileName'); if (f) directGlbs.push(f);
+    });
+
+    // Symbol references (immediate children of Geometries only to avoid double-counting)
+    var symRefs = [];
+    var geoms = so.querySelector('Geometries');
+    if (geoms) {
+      geoms.querySelectorAll(':scope > Symbol, :scope > ChildList > Symbol').forEach(function (sym) {
+        var ref    = (sym.getAttribute('symdef') || '').toUpperCase();
+        var symMEl = sym.querySelector('Matrix');
+        // Symbol inside SceneObject Geometries: its matrix is a relative offset from SceneObject world pos
+        var symMat = (symMEl && symMEl.textContent.trim()) ? parseMVRMatrixRel(symMEl.textContent.trim()) : new THREE.Matrix4();
+        // Compose world matrix: parent (absolute) * symbol offset (relative)
+        var worldMat = symMat.clone().premultiply(parentMat);
+        symRefs.push({ ref: ref, worldMat: worldMat });
+      });
+    }
+    // Fallback: any Symbol descendants if no Geometries wrapper
+    if (directGlbs.length === 0 && symRefs.length === 0) {
+      so.querySelectorAll('Symbol').forEach(function (sym) {
+        var ref = (sym.getAttribute('symdef') || '').toUpperCase();
+        if (!ref) return;
+        var symMEl = sym.querySelector('Matrix');
+        var symMat = (symMEl && symMEl.textContent.trim()) ? parseMVRMatrixRel(symMEl.textContent.trim()) : new THREE.Matrix4();
+        symRefs.push({ ref: ref, worldMat: symMat.clone().premultiply(parentMat) });
+      });
+    }
+
+    if (directGlbs.length > 0 || symRefs.length > 0) {
+      getLayer(lname).items.push({
+        kind: 'geo',
+        name: so.getAttribute('name') || 'Object',
+        directGlbs: directGlbs,
+        symRefs: symRefs,
+        parentMat: parentMat,
+        layerName: lname
+      });
+    }
+  });
+
+  var nFx  = doc.querySelectorAll('Fixture').length;
+  var nGeo = doc.querySelectorAll('SceneObject, Truss').length;
+  return {
+    filename: filename,
+    layers: Array.from(layerMap.values()),
+    symdefs: symdefs,   // ← included directly, no second read needed
+    zip: zip,
+    nFx: nFx, nGeo: nGeo
+  };
+}
+
+// ── VX SCREEN MAPPING ─────────────────────────────────────────────────────────
+// Layer name → screen group key
+// Grouped so video can be applied to logical screen surfaces
+var VX_SCREEN_MAP = {
+  'VX - 1': 'main',
+  'VX - 2': 'turret-dsl',
+  'VX - 3': 'turret-usl',
+  'VX - 4': 'turret-usr',
+  'VX - 5': 'turret-dsr',
+  'VX - 6': null   // deck panels — no screen plane yet
+};
+// Human-readable label per group, and which groups share video input
+var SCREEN_GROUPS = {
+  main:        { label: '⬆ Main Wall',    keys: ['main'] },
+  turrets_ds:  { label: '⬆ Turrets DS',   keys: ['turret-dsr', 'turret-dsl'] },
+  turrets_us:  { label: '⬆ Turrets US',   keys: ['turret-usr', 'turret-usl'] }
+};
+var discoveredScreenGroups = {};  // groupKey → true, populated when VX layer processed
+
+function notifyScreenDiscovered(screenKey) {
+  // Find which group this key belongs to and add a video button if not yet there
+  Object.keys(SCREEN_GROUPS).forEach(function (groupKey) {
+    var grp = SCREEN_GROUPS[groupKey];
+    if (grp.keys.indexOf(screenKey) >= 0 && !discoveredScreenGroups[groupKey]) {
+      discoveredScreenGroups[groupKey] = true;
+      addScreenVideoButton(groupKey, grp.label, grp.keys);
+    }
+  });
+}
+
+function addScreenVideoButton(groupKey, label, screenKeys) {
+  var container = $id('screen-btns');
+  if (!container) return;
+
+  // Show the separator
+  $id('sep-screens').style.display = '';
+
+  var inputId = 'input-screen-' + groupKey;
+  var lbl = document.createElement('label');
+  lbl.className = 'btn on';
+  lbl.setAttribute('for', inputId);
+  lbl.textContent = label;
+
+  var inp = document.createElement('input');
+  inp.type = 'file';
+  inp.id = inputId;
+  inp.accept = 'video/*,image/*';
+  inp.style.display = 'none';
+  inp.addEventListener('change', function (e) {
+    if (e.target.files[0]) applyMediaToScreens(e.target.files[0], screenKeys);
+  });
+
+  container.appendChild(lbl);
+  container.appendChild(inp);
+}
+
+// ── APPLY MVR ─────────────────────────────────────────────────────────────────
+var glbDedup = {};  // deduplicate GLB loads: "layerName:glbFile:matKey" → true
+
+// v36: turret support/truss correction targets the ACTUAL GEO support layers.
+// Previous versions only registered VX layers, but the truss/support assemblies live
+// in LX - 5 / 5.1 / 5.2 / 5.3.  We collect those objects, pair each to the nearest
+// MVR-derived VX screen center, then rotate the support around its matching screen
+// center. Screen panels and light fixtures are left untouched.
+var turretSupportObjects = [];
+var turretSupportCorrectionApplied = {};
+var turretScreenCenters = {};
+
+function isTurretSupportLayer(layerName) {
+  return /^LX\s*-\s*5(\.\d+)?$/i.test(layerName || '');
+}
+function rememberTurretSupportObject(layerName, obj) {
+  if (!isTurretSupportLayer(layerName)) return;
+  turretSupportObjects.push({ layerName: layerName, obj: obj });
+  rotateRegisteredTurretSupports();
+}
+function nearestTurretScreenKey(worldPos) {
+  var bestKey = null, bestD = Infinity;
+  Object.keys(turretScreenCenters).forEach(function(key) {
+    if (key.indexOf('turret-') !== 0) return;
+    var c = turretScreenCenters[key];
+    var dx = worldPos.x - c.x, dz = worldPos.z - c.z;
+    var d = dx*dx + dz*dz;
+    if (d < bestD) { bestD = d; bestKey = key; }
+  });
+  return bestKey;
+}
+function supportCorrectionAngleFromScreen(key, center) {
+  // Derived from the screen group placement, not from layer names:
+  // DS/front turrets need to face outward/downstage, so they rotate 180°.
+  // US/back turrets need to turn inward toward each other, so direction comes from X side.
+  if (!key || key.indexOf('turret-') !== 0) return 0;
+  if (center.z < 0) return Math.PI;
+  return center.x < 0 ? -Math.PI / 2 : Math.PI / 2;
+}
+function rotateObjectAroundPointY(obj, center, ang) {
+  if (Math.abs(ang) < 0.0001) return;
+  var t1 = new THREE.Matrix4().makeTranslation(-center.x, -center.y, -center.z);
+  var r  = new THREE.Matrix4().makeRotationY(ang);
+  var t2 = new THREE.Matrix4().makeTranslation( center.x,  center.y,  center.z);
+  var around = new THREE.Matrix4().multiplyMatrices(t2, new THREE.Matrix4().multiplyMatrices(r, t1));
+  obj.matrix.premultiply(around);
+  obj.matrixAutoUpdate = false;
+  obj.updateMatrixWorld(true);
+}
+function rotateRegisteredTurretSupports() {
+  if (!Object.keys(turretScreenCenters).length) return;
+  turretSupportObjects.forEach(function(rec) {
+    if (turretSupportCorrectionApplied[rec.layerName]) return;
+    var pos = new THREE.Vector3();
+    rec.obj.updateMatrixWorld(true);
+    rec.obj.getWorldPosition(pos);
+    var key = nearestTurretScreenKey(pos);
+    if (!key) return;
+    var center = turretScreenCenters[key];
+    var ang = supportCorrectionAngleFromScreen(key, center);
+    rotateObjectAroundPointY(rec.obj, center, ang);
+    turretSupportCorrectionApplied[rec.layerName] = true;
+    console.log('[v36] rotated support', rec.layerName, '→', key, 'angle', Math.round(ang * 180 / Math.PI));
+  });
+}
+
+function applyMVR(data) {
+  data.layers.forEach(function (layer) {
+    // Create or retrieve Three.js group for this layer
+    if (!layerGroups[layer.name]) {
+      var g = new THREE.Group();
+      g.name = layer.name;
+      // VX layers go in geoGroup; everything else too (fixtures handled separately by placeFixture)
+      geoGroup.add(g);
+      layerGroups[layer.name] = g;
+      mvrLayers.push({ name: layer.name, color: layer.color, group: g, visible: true });
+    }
+    var pg = layerGroups[layer.name];
+    var screenKey = VX_SCREEN_MAP[layer.name] || null;
+    var isVX = !!screenKey;
+
+    layer.items.forEach(function (item) {
+      if (item.kind === 'fixture') {
+        // Fixtures go into a separate scene group (not geoGroup) so GEO toggle doesn't hide them
+        var fgName = '_fixtures_' + layer.name;
+        if (!layerGroups[fgName]) {
+          var fg = new THREE.Group(); fg.name = fgName; scene.add(fg);
+          layerGroups[fgName] = fg;
+        }
+        placeFixture(item, layerGroups[fgName]);
+      } else if (item.kind === 'geo') {
+        // Apply MVR world transform to a loaded GLB.
+        // mat4 comes from parseMVRMatrix which produces a correct Three.js matrix:
+        //   - Identity MVR rotation → identity Three.js rotation
+        //   - Rotation around MVR Z (vertical) → rotation around Three.js Y
+        //   - Translation remapped from mm/feet with stage-Y offset
+        // GLBs have orientation baked into their node matrices (VW Z-up → glTF Y-up).
+        // We apply rotation by LEFT-multiplying a rotation-only matrix so it stacks
+        // on top of the GLB's baked orientation. Translation and scale are set directly.
+        function applyGLBTransform(obj, mat4) {
+          // Do NOT decompose the MVR matrix into position/quaternion/scale.
+          // Several turret instances use mirrored matrices (determinant < 0). Decomposing
+          // them into a quaternion + uniform positive scale destroys the mirror, which is
+          // why USR/DSR and the screen normals kept ending up 180° wrong.
+          // Keep the full 4x4 transform as a matrix so rotations AND negative axes from
+          // the MVR are preserved exactly.
+          var scaleM = new THREE.Matrix4().makeScale(GLB_SCALE, GLB_SCALE, GLB_SCALE);
+          var fullM = mat4.clone().multiply(scaleM); // scale GLB meters → feet, then MVR world
+          obj.matrix.copy(fullM);
+          obj.matrixAutoUpdate = false;
+          obj.updateMatrixWorld(true);
+        }
+
+        // Load direct GLBs
+        item.directGlbs.forEach(function (fname) {
+          var dkey = layer.name + ':' + fname;
+          if (glbDedup[dkey]) return;
+          glbDedup[dkey] = true;
+          loadGLBFromZip(data.zip, fname, function (obj) {
+            if (!obj) return;
+            applyGLBTransform(obj, item.parentMat);
+            pg.add(obj);
+            obj.updateMatrixWorld(true);
+            applyGeoMaterial(obj, isVX, screenKey, false);
+            rememberTurretSupportObject(layer.name, obj);
+            if (isVX && screenKey) { onScreenGeometryLoaded(screenKey); notifyScreenDiscovered(screenKey); }
+          });
+        });
+
+        // Expand symrefs through hierarchy
+        item.symRefs.forEach(function (sr) {
+          var entries = expandSymdef(sr.ref, data.symdefs, sr.worldMat);
+          entries.forEach(function (entry) {
+            var pos = entry.mat.elements;
+            // Include orientation, not just position. Several mirrored turret pieces can share
+            // nearly the same translation but differ by handedness/rotation.
+            var pKey = [];
+            for (var mk = 0; mk < 16; mk++) pKey.push(Math.round(pos[mk] * 1000));
+            var ekey = layer.name + ':' + entry.glb + ':' + pKey.join(',');
+            if (glbDedup[ekey]) return;
+            glbDedup[ekey] = true;
+            // For VX screen layers: record panel positions for plane building,
+            // don't render the panel GLBs (the dynamic screen plane covers them).
+            // Identify screen panels by the symdef name that owns this GLB.
+            var symdefEntry = expandSymdef.__lastSymdef || null;
+            var isScreenPanel = isVX && screenKey && data.symdefs &&
+              (function() {
+                // Check if this entry came from a screen-panel symdef by scanning symdefs
+                // for ones that own this GLB filename and have screen-panel names
+                for (var uuid in data.symdefs) {
+                  var sd = data.symdefs[uuid];
+                  if (sd.glbs && sd.glbs.indexOf(entry.glb) >= 0 && isScreenPanelSymdef(sd.name)) {
+                    return true;
+                  }
+                }
+                return false;
+              })();
+            if (isScreenPanel) {
+              // Record panel position + face normal for screen projection, then load
+              // the real panel GLB instead of replacing it with a guessed cylinder.
+              var e = entry.mat.elements;
+              if (!screenPanelPositions[screenKey]) screenPanelPositions[screenKey] = [];
+              screenPanelPositions[screenKey].push({
+                pos: [e[12], e[13], e[14]],
+                face: [-e[2], -e[6], -e[10]]
+              });
+              notifyScreenDiscovered(screenKey);
+            }
+            loadGLBFromZip(data.zip, entry.glb, function (obj) {
+              if (!obj) return;
+              applyGLBTransform(obj, entry.mat);
+              pg.add(obj);
+              obj.updateMatrixWorld(true);
+              applyGeoMaterial(obj, isVX, screenKey, isScreenPanel);
+              rememberTurretSupportObject(layer.name, obj);
+              if (isVX && screenKey) { onScreenGeometryLoaded(screenKey); notifyScreenDiscovered(screenKey); }
+            });
+          });
+        });
+      }
+    });
+  });
+
+  rebuildLayerPanel();
+  updateInfoBadge(data);
+  // Build screen planes from accumulated panel positions
+  setTimeout(function() { finaliseScreenPlanes(); }, 50);
+}
+
+function applyGeoMaterial(obj, isVX, screenKey, isScreenPanel) {
+  obj.traverse(function (child) {
+    if (!child.isMesh) return;
+    child.castShadow = true;
+    child.receiveShadow = true;
+    if (isVX && screenKey && isScreenPanel) {
+      registerScreenMesh(screenKey, child);
+    } else {
+      child.material = new THREE.MeshStandardMaterial({
+        color: 0x445566, metalness: 0.4, roughness: 0.6, side: THREE.DoubleSide
+      });
+    }
+  });
+}
+
+function onScreenGeometryLoaded(screenKey) {
+  mainGlow.intensity = Math.min(mainGlow.intensity + 0.2, 2.0);
+  var eGeo = $id('ir-geo');
+  if (eGeo) { eGeo.querySelector('span').textContent = 'Loaded'; eGeo.classList.add('live'); }
+}
+
+// Called after all items in a VX layer are processed — compute a world-space
+// projection basis for the real MVR panel meshes. No procedural screen geometry.
+function finaliseScreenPlanes() {
+  Object.keys(screenPanelPositions).forEach(function(key) {
+    var entries = screenPanelPositions[key];
+    if (!entries || entries.length === 0) return;
+    var sc = ensureScreenRecord(key);
+
+    var xMin=Infinity,xMax=-Infinity,yMin=Infinity,yMax=-Infinity,zMin=Infinity,zMax=-Infinity;
+    entries.forEach(function(e){
+      var p=e.pos;
+      if(p[0]<xMin)xMin=p[0]; if(p[0]>xMax)xMax=p[0];
+      if(p[1]<yMin)yMin=p[1]; if(p[1]>yMax)yMax=p[1];
+      if(p[2]<zMin)zMin=p[2]; if(p[2]>zMax)zMax=p[2];
+    });
+
+    var center = new THREE.Vector3((xMin+xMax)/2, (yMin+yMax)/2, (zMin+zMax)/2);
+    var face = averagePanelFace(entries);
+    var normal = new THREE.Vector3(face.x, 0, face.z).normalize();
+    var vAxis = new THREE.Vector3(0, 1, 0);
+    var uAxis = new THREE.Vector3().crossVectors(vAxis, normal).normalize();
+    if (uAxis.lengthSq() < 0.001) uAxis.set(1,0,0);
+
+    // Width is the full horizontal extent projected onto uAxis, with a small panel pad.
+    var uMin=Infinity,uMax=-Infinity;
+    entries.forEach(function(e){
+      var u = new THREE.Vector3(e.pos[0], e.pos[1], e.pos[2]).sub(center).dot(uAxis);
+      if(u<uMin)uMin=u; if(u>uMax)uMax=u;
+    });
+    var PANEL_FT = 3.2808;
+    sc.projection = {
+      center: center, uAxis: uAxis, vAxis: vAxis,
+      width: Math.max(uMax-uMin + PANEL_FT, PANEL_FT),
+      height: Math.max(yMax-yMin + PANEL_FT, PANEL_FT)
+    };
+
+    turretScreenCenters[key] = center.clone();
+    rotateRegisteredTurretSupports();
+
+    // If media was loaded before this projection was ready, rebuild the material now.
+    if (sc._pendingTexture) {
+      sc.videoMat = makeProjectedScreenMaterial(sc._pendingTexture, sc.projection);
+      sc.meshes.forEach(function(m){ m.material = sc.videoMat; });
+    }
+  });
+}
+
+function updateInfoBadge(data) {
+  var fn = data.filename.toLowerCase();
+  var key = fn.indexOf('geo') >= 0 ? 'ir-geo' : fn.indexOf('lx') >= 0 ? 'ir-lx' : fn.indexOf('venue') >= 0 ? 'ir-venue' : null;
+  if (!key) return;
+  var e = $id(key);
+  if (e) {
+    e.querySelector('span').textContent = data.nFx > 0 ? data.nFx + 'fx' : data.nGeo + ' obj';
+    e.classList.add('live');
+  }
+}
+
+// ── LOAD HANDLER ─────────────────────────────────────────────────────────────
+async function handleMVRFiles(files) {
+  $id('dropzone').classList.remove('open');
+  // Sort: GEO → LX → VENUE
+  var order = function (n) {
+    n = n.toLowerCase();
+    return n.indexOf('geo') >= 0 ? 0 : n.indexOf('lx') >= 0 ? 1 : n.indexOf('venue') >= 0 ? 2 : 3;
+  };
+  files = Array.from(files).sort(function (a, b) { return order(a.name) - order(b.name); });
+
+  for (var i = 0; i < files.length; i++) {
+    var f = files[i];
+    status('Parsing ' + f.name + '…');
+    try {
+      var buf  = await f.arrayBuffer();
+      var data = await parseMVR(buf, f.name);
+      if (data) {
+        applyMVR(data);
+        console.log('[MVR] ' + f.name + ': ' + data.nFx + ' fx, ' + data.nGeo + ' geo, ' + data.layers.length + ' layers');
+      }
+    } catch (e) {
+      console.error('Error loading', f.name, e);
+    }
+    status('');
+  }
+}
+
+// ── MEDIA → SCREENS ───────────────────────────────────────────────────────────
+function applyMediaToScreens(file, keys) {
+  var ext = file.name.split('.').pop().toLowerCase();
+  if (['jpg','jpeg','png','webp','gif','bmp'].indexOf(ext) >= 0) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      var tex = new THREE.Texture(img); tex.needsUpdate = true;
+      tex.minFilter = tex.magFilter = THREE.LinearFilter;
+      applyTextureToKeys(tex, keys, { pixW: img.naturalWidth, pixH: img.naturalHeight, fileName: file.name });
+    };
+    img.src = url;
+  } else {
+    var vid = document.createElement('video');
+    vid.src = URL.createObjectURL(file);
+    vid.loop = true; vid.muted = true; vid.playsInline = true;
+    vid.addEventListener('loadeddata', function () {
+      vid.play();
+      var tex = new THREE.VideoTexture(vid);
+      tex.minFilter = tex.magFilter = THREE.LinearFilter;
+      applyTextureToKeys(tex, keys, { pixW: vid.videoWidth, pixH: vid.videoHeight, fileName: file.name });
+    });
+  }
+}
+
+// "Contain" fit: scale the media uniformly so the whole frame is visible,
+// undistorted, letterboxed/pillarboxed with black bars if the aspect ratios
+// don't match. Chosen over stretching (which silently distorts content) or
+// tiling (which is never what you want for a single frame of video) — a
+// mismatch should be obvious to the operator, not hidden.
+function makeContainFitMaterial(tex, mediaAspect, screenAspect) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: tex }, mediaAspect: { value: mediaAspect }, screenAspect: { value: screenAspect } },
+    side: THREE.FrontSide,
+    vertexShader: [
+      'varying vec2 vUv;',
+      'void main() {',
+      '  vUv = uv;',
+      '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'uniform sampler2D map;',
+      'uniform float mediaAspect;',
+      'uniform float screenAspect;',
+      'varying vec2 vUv;',
+      'void main() {',
+      '  float k = min(screenAspect / mediaAspect, 1.0);',
+      '  float physX = (vUv.x - 0.5) * screenAspect;',
+      '  float physY = (vUv.y - 0.5);',
+      '  vec2 mUv = vec2(0.5 + physX / (k * mediaAspect), 0.5 + physY / k);',
+      '  if (mUv.x < 0.0 || mUv.x > 1.0 || mUv.y < 0.0 || mUv.y > 1.0) {',
+      '    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);',
+      '  } else {',
+      '    gl_FragColor = texture2D(map, mUv);',
+      '  }',
+      '}'
+    ].join('\n')
+  });
+}
+
+function applyTextureToKeys(tex, keys, media) {
+  keys.forEach(function (k) {
+    var sc = ensureScreenRecord(k);
+    sc._pendingTexture = tex;
+    var mat;
+    var manual = manualScreens[k];
+    if (sc.projection) {
+      mat = makeProjectedScreenMaterial(tex, sc.projection);
+    } else if (media && manual) {
+      mat = makeContainFitMaterial(tex, media.pixW / media.pixH, manual.opts.width / manual.opts.dim2);
+    } else {
+      // Fallback while MVR panel projection is still being built, or aspect is unknown.
+      mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide });
+    }
+    sc.videoMat = mat;
+    sc.meshes.forEach(function(m){ m.material = mat; });
+    if (manual && media) updateScreenLabel(k, media);
+  });
+  mainGlow.intensity = 7.0;
+}
+
+// ── MANUAL SCREEN ENTRY ───────────────────────────────────────────────────────
+// For venues with no MVR export: define a flat screen straight from spec-sheet
+// numbers (width/height/position/yaw). Reuses the same screen registry and
+// video-upload-button pipeline the MVR path uses, so playback/cues work identically.
+var manualScreenSeq = 0;
+var manualScreens = {}; // key -> { mesh, label, opts, labelSprite, media }
+
+// ── FLOATING SCREEN LABELS ────────────────────────────────────────────────────
+// A billboard sprite always faces the camera, which is exactly the "readable
+// from any angle" behavior wanted here — no manual look-at bookkeeping needed.
+function canvasRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawLabelCanvas(opts, media) {
+  var w = 512, h = 220;
+  var canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  var ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = 'rgba(8,10,14,0.85)';
+  canvasRoundRect(ctx, 3, 3, w - 6, h - 6, 12); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 2;
+  canvasRoundRect(ctx, 3, 3, w - 6, h - 6, 12); ctx.stroke();
+
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#eaf6ff';
+  ctx.font = 'bold 30px "Courier New"';
+  ctx.fillText(opts.label, 24, 20);
+
+  var physAspect = opts.width / opts.dim2;
+  ctx.font = '19px "Courier New"';
+  ctx.fillStyle = '#9fd2ff';
+  ctx.fillText('Size: ' + opts.width.toFixed(2) + ' x ' + opts.dim2.toFixed(2) + ' ft  (' + physAspect.toFixed(2) + ':1)', 24, 68);
+
+  if (media) {
+    var pxAspect = media.pixW / media.pixH;
+    var mismatch = Math.abs(pxAspect - physAspect) / physAspect > 0.02;
+    ctx.fillStyle = mismatch ? '#ff9a55' : '#9fffb0';
+    ctx.fillText('Pixel: ' + media.pixW + ' x ' + media.pixH + ' px  (' + pxAspect.toFixed(2) + ':1)' + (mismatch ? '  ASPECT MISMATCH' : ''), 24, 100);
+    ctx.fillStyle = '#cccccc';
+    ctx.font = '16px "Courier New"';
+    ctx.fillText('File: ' + media.fileName, 24, 136);
+  } else {
+    ctx.fillStyle = '#777777';
+    ctx.fillText('No media loaded', 24, 100);
+  }
+
+  var tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  return { tex: tex, w: w, h: h };
+}
+
+function makeScreenLabel(opts) {
+  var built = drawLabelCanvas(opts, null);
+  var mat = new THREE.SpriteMaterial({ map: built.tex, transparent: true, depthTest: true });
+  var sprite = new THREE.Sprite(mat);
+  var worldW = 10; // ft — tuned so text stays legible without dominating the scene
+  sprite.scale.set(worldW, worldW * (built.h / built.w), 1);
+  sprite.userData.worldWidth = worldW;
+  return sprite;
+}
+
+function positionScreenLabel(sprite, mesh, opts) {
+  if (opts.orientation === 'horizontal') {
+    sprite.position.set(opts.x, opts.y + 3, opts.z);
+  } else {
+    sprite.position.set(opts.x, opts.y + opts.dim2 + 2, opts.z);
+  }
+}
+
+function updateScreenLabel(key, media) {
+  var rec = manualScreens[key];
+  if (!rec || !rec.labelSprite) return;
+  rec.media = media;
+  var built = drawLabelCanvas(rec.opts, media);
+  var oldMap = rec.labelSprite.material.map;
+  rec.labelSprite.material.map = built.tex;
+  rec.labelSprite.material.needsUpdate = true;
+  if (oldMap) oldMap.dispose();
+  var worldW = rec.labelSprite.userData.worldWidth || 10;
+  rec.labelSprite.scale.set(worldW, worldW * (built.h / built.w), 1);
+}
+
+function addManualScreen(opts) {
+  var key = 'manual-' + (++manualScreenSeq);
+  var geo = new THREE.PlaneGeometry(opts.width, opts.dim2);
+  var mesh = new THREE.Mesh(geo, makeScreenDarkMat(opts.width / opts.dim2));
+  mesh.name = 'manual_screen_' + key;
+
+  var yawRad = (opts.yaw || 0) * Math.PI / 180;
+  if (opts.orientation === 'horizontal') {
+    // Lie flat, normal up (+Y). PlaneGeometry's default UV has v=0 at local -Y;
+    // a bare -90 tilt about X maps local +Y (v=1, texture "top") to world -Z, which
+    // reads upside-down/mirrored once media is applied. A 180 flip about local Z
+    // BEFORE tilting corrects both axes, then tilt lays it flat, then yaw spins it
+    // in place around world-up.
+    var qFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
+    var qTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+    var qYaw  = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
+    mesh.quaternion.copy(qYaw.multiply(qTilt).multiply(qFlip));
+    // +0.03ft lift off the ground plane — coplanar floor screens z-fight with
+    // the static gnd mesh at grazing angles/distance otherwise.
+    mesh.position.set(opts.x, opts.y + 0.03, opts.z);
+  } else {
+    // Stand vertical, default facing -Z (downstage, toward the audience).
+    mesh.rotation.y = Math.PI + yawRad;
+    mesh.position.set(opts.x, opts.y + opts.dim2 / 2, opts.z);
+  }
+
+  geoGroup.add(mesh);
+  addScreenBackfill(mesh);
+
+  var sc = ensureScreenRecord(key);
+  sc.meshes.push(mesh);
+  addScreenVideoButton(key, opts.label, [key]);
+
+  var labelSprite = makeScreenLabel(opts);
+  positionScreenLabel(labelSprite, mesh, opts);
+  scene.add(labelSprite);
+
+  manualScreens[key] = { mesh: mesh, label: opts.label, opts: opts, labelSprite: labelSprite, media: null };
+  renderManualScreenList();
+  return key;
+}
+
+// Auto-position a new screen flush against an existing one's edge, instead of
+// requiring the user to hand-compute where a vertical wall meets a floor panel.
+// Only defined between one vertical and one horizontal screen (the common
+// "wall bends into deck" case) — anything else falls back to manual X/Y/Z.
+function computeAttachPosition(orientation, dim2, otherKey) {
+  var other = manualScreens[otherKey];
+  if (!other) return null;
+  var o = other.opts;
+  if (orientation === 'vertical' && o.orientation === 'horizontal') {
+    return { x: o.x, y: o.y, z: o.z + o.dim2 / 2 };   // wall base sits at the floor panel's upstage edge
+  }
+  if (orientation === 'horizontal' && o.orientation === 'vertical') {
+    return { x: o.x, y: o.y, z: o.z - dim2 / 2 };      // floor's upstage edge sits at the wall's base
+  }
+  return null;
+}
+
+function populateAttachSelect() {
+  var sel = $id('sf-attach');
+  if (!sel) return;
+  var cur = sel.value;
+  var keys = Object.keys(manualScreens);
+  sel.innerHTML = '<option value="none">None — use Pos X/Y/Z below</option>' +
+    keys.map(function (k) {
+      return '<option value="' + k + '">Flush to "' + manualScreens[k].label + '" (' + manualScreens[k].opts.orientation + ')</option>';
+    }).join('');
+  if (keys.indexOf(cur) >= 0) sel.value = cur;
+}
+
+function removeManualScreen(key) {
+  var rec = manualScreens[key];
+  if (!rec) return;
+  geoGroup.remove(rec.mesh);
+  rec.mesh.geometry.dispose();
+  if (rec.mesh.material) rec.mesh.material.dispose();
+  if (rec.labelSprite) {
+    scene.remove(rec.labelSprite);
+    if (rec.labelSprite.material.map) rec.labelSprite.material.map.dispose();
+    rec.labelSprite.material.dispose();
+  }
+  delete screens[key];
+  delete manualScreens[key];
+  var lbl = document.querySelector('label[for="input-screen-' + key + '"]');
+  var inp = $id('input-screen-' + key);
+  if (lbl) lbl.remove();
+  if (inp) inp.remove();
+  renderManualScreenList();
+}
+
+function renderManualScreenList() {
+  var list = $id('sf-list');
+  if (!list) return;
+  var keys = Object.keys(manualScreens);
+  if (!keys.length) { list.innerHTML = ''; return; }
+  list.innerHTML = '<div style="font-size:8px;letter-spacing:.15em;color:#555;margin:12px 0 6px">ADDED SCREENS</div>' +
+    keys.map(function (k) {
+      return '<div class="screen-row"><span>' + manualScreens[k].label + '</span>' +
+             '<button data-key="' + k + '" class="sf-remove">remove</button></div>';
+    }).join('');
+  Array.prototype.forEach.call(list.querySelectorAll('.sf-remove'), function (btn) {
+    btn.addEventListener('click', function () { removeManualScreen(btn.getAttribute('data-key')); });
+  });
+  populateAttachSelect();
+  updateShareControlsVisibility();
+}
+
+function updateShareControlsVisibility() {
+  var show = Object.keys(manualScreens).length > 0;
+  ['sep-share', 'btn-share-link', 'btn-export-config', 'lbl-import-config'].forEach(function (id) {
+    var el = $id(id);
+    if (el) el.style.display = show ? '' : 'none';
+  });
+}
+
+// ── SHARE / EXPORT / IMPORT CONFIG ───────────────────────────────────────────
+// Screens are geometry + labels only — never the media file itself, so a shared
+// link/config just hands the receiver empty, correctly-placed screens to drop
+// their own video into.
+function serializeScreenConfig() {
+  return Object.keys(manualScreens).map(function (k) { return manualScreens[k].opts; });
+}
+
+function applyScreenConfig(arr) {
+  if (!Array.isArray(arr)) return;
+  arr.forEach(function (opts) { addManualScreen(opts); });
+  status('Loaded ' + arr.length + ' screen(s) from shared config');
+}
+
+function encodeConfigForURL(arr) {
+  return btoa(unescape(encodeURIComponent(JSON.stringify(arr))));
+}
+function decodeConfigFromURL(str) {
+  return JSON.parse(decodeURIComponent(escape(atob(str))));
+}
+
+function buildShareURL() {
+  var cfg = encodeConfigForURL(serializeScreenConfig());
+  return location.origin + location.pathname + '#cfg=' + cfg;
+}
+
+$id('btn-share-link').addEventListener('click', function () {
+  var url = buildShareURL();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(function () {
+      status('Share link copied — screens only, no video, ready for the receiver to upload their own');
+    }, function () {
+      window.prompt('Copy this link:', url);
+    });
+  } else {
+    window.prompt('Copy this link:', url);
+  }
+});
+
+$id('btn-export-config').addEventListener('click', function () {
+  var blob = new Blob([JSON.stringify(serializeScreenConfig(), null, 2)], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'venueviz-screens.json';
+  a.click();
+  status('Exported screen config — send this .json alongside the HTML file');
+});
+
+$id('input-import-config').addEventListener('change', function (e) {
+  var file = e.target.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    try { applyScreenConfig(JSON.parse(reader.result)); }
+    catch (err) { status('Could not read that config file'); }
+  };
+  reader.readAsText(file);
+});
+
+// Auto-load a config carried in the URL hash (from "Copy Share Link").
+(function loadConfigFromHash() {
+  var m = /(?:^|[#&])cfg=([^&]+)/.exec(location.hash);
+  if (!m) return;
+  try { applyScreenConfig(decodeConfigFromURL(m[1])); }
+  catch (err) { status('Could not read the shared config in this link'); }
+})();
+
+$id('btn-add-screen').addEventListener('click', function () {
+  populateAttachSelect();
+  $id('screenform-overlay').style.display = 'flex';
+});
+$id('sf-close').addEventListener('click', function () {
+  $id('screenform-overlay').style.display = 'none';
+});
+$id('screenform-overlay').addEventListener('click', function (e) {
+  if (e.target === $id('screenform-overlay')) $id('screenform-overlay').style.display = 'none';
+});
+$id('sf-orient').addEventListener('change', function (e) {
+  $id('sf-dim2-label').textContent = e.target.value === 'horizontal' ? 'Depth (ft)' : 'Height (ft)';
+});
+$id('sf-add').addEventListener('click', function () {
+  var width = parseFloat($id('sf-width').value);
+  var dim2  = parseFloat($id('sf-dim2').value);
+  if (!width || !dim2) { status('Enter width and height/depth first'); return; }
+  var label = $id('sf-label').value.trim() || 'Screen';
+  var orientation = $id('sf-orient').value;
+
+  var pos = { x: parseFloat($id('sf-x').value) || 0, y: parseFloat($id('sf-y').value) || 0, z: parseFloat($id('sf-z').value) || 0 };
+  var attachKey = $id('sf-attach') ? $id('sf-attach').value : 'none';
+  if (attachKey !== 'none') {
+    var computed = computeAttachPosition(orientation, dim2, attachKey);
+    if (computed) {
+      pos = computed;
+      $id('sf-x').value = pos.x.toFixed(3);
+      $id('sf-y').value = pos.y.toFixed(3);
+      $id('sf-z').value = pos.z.toFixed(3);
+    } else {
+      status('Attach only works between one vertical and one horizontal screen — using manual Pos X/Y/Z instead');
+    }
+  }
+
+  addManualScreen({
+    label: label,
+    width: width,
+    dim2: dim2,
+    orientation: orientation,
+    x: pos.x,
+    y: pos.y,
+    z: pos.z,
+    yaw: parseFloat($id('sf-yaw').value) || 0
+  });
+  status('Added screen: ' + label);
+  $id('sf-label').value = 'Screen';
+  $id('sf-width').value = '';
+  $id('sf-dim2').value = '';
+});
+
+// ── MVR UI ────────────────────────────────────────────────────────────────────
+$id('btn-load-mvr').addEventListener('click', function () { $id('dropzone').classList.add('open'); });
+$id('btn-close-dz').addEventListener('click', function () { $id('dropzone').classList.remove('open'); });
+$id('btn-layers').addEventListener('click', function () {
+  var p = $id('layers-panel');
+  p.style.display = p.style.display === 'none' ? 'block' : 'none';
+});
+$id('input-mvr').addEventListener('change', function (e) {
+  if (e.target.files.length) handleMVRFiles(e.target.files);
+});
+renderer.domElement.addEventListener('dragover', function (e) { e.preventDefault(); $id('dropzone').classList.add('open'); });
+$id('dropzone').addEventListener('dragover', function (e) { e.preventDefault(); });
+$id('dropzone').addEventListener('drop', function (e) {
+  e.preventDefault();
+  var files = Array.from(e.dataTransfer.files).filter(function (f) { return /\.(mvr|zip)$/i.test(f.name); });
+  if (files.length) handleMVRFiles(files);
+});
+
+// ── LAYERS PANEL ──────────────────────────────────────────────────────────────
+function rebuildLayerPanel() {
+  var list = $id('layer-list');
+  if (!list) return;
+  list.innerHTML = '';
+  mvrLayers.forEach(function (layer) {
+    var row = document.createElement('div');
+    row.className = 'lrow' + (layer.visible ? ' on' : '');
+    row.innerHTML =
+      '<div class="ldot" style="background:' + layer.color + ';opacity:' + (layer.visible?1:.25) + '"></div>' +
+      '<div class="lname">' + layer.name + '</div>' +
+      '<div class="lcount">' + layer.group.children.length + '</div>';
+    row.addEventListener('click', function () {
+      layer.visible = !layer.visible;
+      layer.group.visible = layer.visible;
+      // Also toggle matching fixture group
+      var fg = layerGroups['_fixtures_' + layer.name];
+      if (fg) fg.visible = layer.visible;
+      row.classList.toggle('on', layer.visible);
+      row.querySelector('.ldot').style.opacity = layer.visible ? '1' : '.25';
+    });
+    list.appendChild(row);
+  });
+  $id('layers-panel').style.display = mvrLayers.length ? 'block' : 'none';
+  $id('btn-layers').style.display   = mvrLayers.length ? 'inline-block' : 'none';
+}
+
+// ── CUE SYSTEM ────────────────────────────────────────────────────────────────
+var cueData   = null;
+var cueState  = { playing: false, startWall: 0, elapsed: 0 };
+var lastCueIdx = -1;
+var totalCueTime = 60;
+
+function parseTime(t) {
+  if (!t) return 0;
+  if (typeof t === 'number') return t;
+  var parts = String(t).split(':');
+  return parts.length === 2 ? parseInt(parts[0]) * 60 + parseFloat(parts[1]) : parseFloat(t);
+}
+
+function cueSwatches(cue) {
+  if (!cue.fixtures) return '';
+  var seen = {}, html = '<div class="cswatch">';
+  cue.fixtures.forEach(function (f) {
+    if (f.color && f.color !== '#000000' && (f.dimmer||0) > 0 && !seen[f.color]) {
+      seen[f.color] = true;
+      html += '<div class="cs" style="background:' + f.color + ';opacity:' + ((f.dimmer||255)/255).toFixed(2) + '"></div>';
+    }
+  });
+  return html + '</div>';
+}
+
+function buildCuePanel() {
+  if (!cueData || !cueData.cues) return;
+  totalCueTime = parseTime(cueData.cues[cueData.cues.length - 1].time) || 60;
+  var list = $id('cue-list');
+  list.innerHTML = '';
+  cueData.cues.forEach(function (cue, i) {
+    var row = document.createElement('div');
+    row.className = 'crow';
+    row.dataset.idx = i;
+    row.innerHTML =
+      '<div class="cnum">' + (cue.cue || i+1) + '</div>' +
+      '<div class="cname">' + (cue.name || 'Cue '+(i+1)) + '</div>' +
+      cueSwatches(cue) +
+      '<div class="ctime">' + (cue.time || '') + '</div>';
+    row.addEventListener('click', function () {
+      var t = parseTime(cue.time);
+      cueState.elapsed = t;
+      if (cueState.playing) cueState.startWall = performance.now() / 1000 - t;
+      fireCue(i);
+      highlightCue(i);
+      lastCueIdx = i;
+    });
+    list.appendChild(row);
+  });
+}
+
+$id('input-cue').addEventListener('change', async function (e) {
+  if (!e.target.files[0]) return;
+  try {
+    cueData = JSON.parse(await e.target.files[0].text());
+    buildCuePanel();
+    $id('cue-panel').style.display = 'block';
+    $id('btn-cues').style.display  = 'inline-block';
+    $id('sep-cue').style.display   = '';
+  } catch (err) { console.error('Cue JSON error:', err); }
+});
+
+$id('btn-cues').addEventListener('click', function () {
+  var p = $id('cue-panel');
+  p.style.display = p.style.display === 'none' ? 'block' : 'none';
+});
+
+$id('btn-play').addEventListener('click', function () {
+  if (!cueData) return;
+  if (!cueState.playing) {
+    cueState.playing   = true;
+    cueState.startWall = performance.now() / 1000 - cueState.elapsed;
+    this.textContent = '❙❙ PAUSE';
+    this.classList.add('on');
+  } else {
+    cueState.playing = false;
+    cueState.elapsed = performance.now() / 1000 - cueState.startWall;
+    this.textContent = '▶ PLAY';
+    this.classList.remove('on');
+  }
+});
+
+$id('btn-stop').addEventListener('click', function () {
+  cueState.playing = false;
+  cueState.elapsed = 0;
+  lastCueIdx = -1;
+  $id('btn-play').textContent = '▶ PLAY';
+  $id('btn-play').classList.remove('on');
+  $id('cue-bar-fill').style.width = '0%';
+  $id('cue-time-display').textContent = '0:00';
+  document.querySelectorAll('.crow').forEach(function (r) { r.classList.remove('playing', 'next'); });
+});
+
+$id('cue-progress-wrap').addEventListener('click', function (e) {
+  if (!cueData) return;
+  var t = (e.offsetX / this.offsetWidth) * totalCueTime;
+  cueState.elapsed = t;
+  if (cueState.playing) cueState.startWall = performance.now() / 1000 - t;
+  var cues = cueData.cues, idx = -1;
+  for (var i = cues.length-1; i >= 0; i--) { if (parseTime(cues[i].time) <= t) { idx = i; break; } }
+  if (idx >= 0) { fireCue(idx); highlightCue(idx); lastCueIdx = idx; }
+});
+
+function highlightCue(idx) {
+  document.querySelectorAll('.crow').forEach(function (r, i) {
+    r.classList.toggle('playing', i === idx);
+    r.classList.toggle('next',    i === idx + 1);
+  });
+  var rows = document.querySelectorAll('.crow');
+  if (rows[idx]) rows[idx].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function updateCueTimeline() {
+  if (!cueData || !cueData.cues) return;
+
+  var elapsed = cueState.playing
+    ? (performance.now() / 1000 - cueState.startWall)
+    : cueState.elapsed;
+  if (cueState.playing) cueState.elapsed = elapsed;
+
+  // Progress bar
+  var pct = Math.min(100, elapsed / totalCueTime * 100);
+  $id('cue-bar-fill').style.width = pct + '%';
+  var mins = Math.floor(elapsed / 60), secs = Math.floor(elapsed % 60);
+  $id('cue-time-display').textContent = mins + ':' + (secs < 10 ? '0' : '') + secs;
+
+  if (!cueState.playing) return;
+
+  // Fire cues as we cross their timestamps
+  var cues = cueData.cues, curIdx = -1;
+  for (var i = cues.length-1; i >= 0; i--) {
+    if (parseTime(cues[i].time) <= elapsed) { curIdx = i; break; }
+  }
+  if (curIdx >= 0 && curIdx !== lastCueIdx) {
+    fireCue(curIdx);
+    lastCueIdx = curIdx;
+    highlightCue(curIdx);
+  }
+
+  // Auto stop
+  if (elapsed >= totalCueTime + 2) {
+    cueState.playing = false;
+    $id('btn-play').textContent = '▶ PLAY';
+    $id('btn-play').classList.remove('on');
+  }
+}
+
+// ── FIRE CUE ─────────────────────────────────────────────────────────────────
+function fireCue(idx) {
+  if (!cueData || !cueData.cues[idx]) return;
+  var cue = cueData.cues[idx];
+  if (!cue.fixtures) return;
+
+  cue.fixtures.forEach(function (state) {
+    // Collect ALL fixtures matching this cue entry (by ID or by type name)
+    var matches = [];
+    for (var i = 0; i < fixtureObjects.length; i++) {
+      var fd = fixtureObjects[i].fd;
+      var idMatch   = fd.fixId === String(state.id) || fd.unitNum === String(state.id);
+      var nameMatch = state.name && fd.name === state.name;
+      if (idMatch || nameMatch) matches.push(fixtureObjects[i]);
+    }
+    if (matches.length === 0) return;
+
+    matches.forEach(function (match) {
+      var col = state.color ? new THREE.Color(state.color) : match.col.clone();
+      var dim = state.dimmer !== undefined ? state.dimmer / 255 : 1.0;
+      match.grp.traverse(function (child) {
+        if (child.isMesh && child.name !== 'beam_cone' && child.material) {
+          child.material.emissive = col.clone();
+          child.material.emissiveIntensity = 0.85 * dim;
+        }
+        if (child.name === 'beam_cone' && child.material) {
+          child.material.color = col.clone();
+          child.material.opacity = dim * (match.type === 'laser' ? .22 : .06);
+          // Beam only visible when fixture is lit AND beams mode is on
+          child.visible = beamsOn && (dim > 0.05);
+        }
+      });
+    });
+  });
+}
+
+// ── TOGGLES ───────────────────────────────────────────────────────────────────
+var beamsOn = false;
+$id('btn-beams').addEventListener('click', function () {
+  beamsOn = !beamsOn;
+  this.classList.toggle('on', beamsOn);
+  fixtureObjects.forEach(function (f) {
+    var c = f.grp.getObjectByName('beam_cone');
+    if (!c) return;
+    // Only show beam if fixture is actually emitting light (emissiveIntensity > 0)
+    if (beamsOn) {
+      var isLit = false;
+      f.grp.traverse(function(child) {
+        if (child.isMesh && child.name !== 'beam_cone' && child.material 
+            && child.material.emissiveIntensity > 0.05) isLit = true;
+      });
+      c.visible = isLit;
+    } else {
+      c.visible = false;
+    }
+  });
+});
+
+$id('btn-geo').addEventListener('click', function () {
+  geoVisible = !geoVisible;
+  geoGroup.visible = geoVisible;
+  this.classList.toggle('on', geoVisible);
+});
+
+// ── TOOLTIP ───────────────────────────────────────────────────────────────────
+var raycaster  = new THREE.Raycaster();
+var mouseVec   = new THREE.Vector2();
+var tooltipEl  = $id('tooltip');
+
+renderer.domElement.addEventListener('mousemove', function (e) {
+  mouseVec.x = (e.clientX / innerWidth)  *  2 - 1;
+  mouseVec.y = (e.clientY / innerHeight) * -2 + 1;
+  tooltipEl.style.left = (e.clientX + 14) + 'px';
+  tooltipEl.style.top  = (e.clientY - 10) + 'px';
+});
+
+function checkHover() {
+  raycaster.setFromCamera(mouseVec, camera);
+  var meshes = [];
+  fixtureObjects.forEach(function (f) {
+    f.grp.children.forEach(function (c) { if (c.isMesh && c.name !== 'beam_cone') meshes.push(c); });
+  });
+  var hits = raycaster.intersectObjects(meshes, true);
+  if (hits.length) {
+    var obj = hits[0].object;
+    while (obj.parent && !obj.userData.fixId) obj = obj.parent;
+    var d = obj.userData;
+    if (d && d.name) {
+      tooltipEl.innerHTML = '<strong>' + d.name + '</strong>' +
+        'Type: ' + (d.type || classify(d.name, d.gdtf)) + '<br>' +
+        'GDTF: ' + ((d.gdtf||'').split('@')[1]||'—') + '<br>' +
+        'FID: '  + (d.fixId||'—') + '  Layer: ' + (d.layerName||'—');
+      tooltipEl.classList.add('show');
+      return;
+    }
+  }
+  tooltipEl.classList.remove('show');
+}
+
+// ── ORBIT CONTROLS ────────────────────────────────────────────────────────────
+var sph    = { theta: 3.49, phi: .52 };
+var radius = 65;
+var tgt    = new THREE.Vector3(0, 14, 8);
+var pDown  = false, pLast = { x: 0, y: 0 };
+
+renderer.domElement.addEventListener('pointerdown', function (e) { pDown = true; pLast = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('pointerup',   function ()  { pDown = false; });
+renderer.domElement.addEventListener('pointermove', function (e) {
+  if (!pDown) return;
+  var dx = (e.clientX - pLast.x) * .005, dy = (e.clientY - pLast.y) * .005;
+  pLast = { x: e.clientX, y: e.clientY };
+  if (e.shiftKey) {
+    var right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+    var up    = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+    tgt.addScaledVector(right, -dx * radius * .3).addScaledVector(up, dy * radius * .3);
+  } else {
+    sph.theta -= dx;
+    sph.phi = Math.max(.03, Math.min(Math.PI * .48, sph.phi + dy));
+  }
+});
+renderer.domElement.addEventListener('wheel', function (e) {
+  radius = Math.max(5, Math.min(700, radius + e.deltaY * .06));
+}, { passive: true });
+
+function updateCam() {
+  camera.position.set(
+    radius * Math.sin(sph.phi) * Math.sin(sph.theta) + tgt.x,
+    radius * Math.cos(sph.phi) + tgt.y,
+    radius * Math.sin(sph.phi) * Math.cos(sph.theta) + tgt.z
+  );
+  camera.lookAt(tgt);
+}
+
+// ── PRESET VIEWS ─────────────────────────────────────────────────────────────
+var VIEWS = {
+  // All views from audience side (negative Z): theta offset by PI from old values
+  iso:   { theta: 3.49, phi: .52,  r: 65, tx: 0, ty: 14, tz: 8  },
+  front: { theta: 3.14, phi: 1.38, r: 55, tx: 0, ty: 16, tz: 8  },
+  top:   { theta: 3.14, phi: .04,  r: 70, tx: 0, ty: 0,  tz: 8  },
+  side:  { theta: 1.57, phi: 1.22, r: 60, tx: 0, ty: 14, tz: 5  },
+  foh:   { theta: 3.14, phi: 1.47, r: 90, tx: 0, ty: 18, tz: 8  },
+  // Elevated vantage from house-left crowd/lawn, looking down across the stage.
+  crowdHi: { theta: 3.84, phi: 0.85, r: 190, tx: 0, ty: 14, tz: 8 },
+  // Eye-level, standing center-crowd, looking up at the screen.
+  crowdLo: { theta: 3.14, phi: 1.75, r: 150, tx: 0, ty: 16, tz: 8 }
+};
+var fly = null;
+
+document.querySelectorAll('[data-view]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    document.querySelectorAll('[data-view]').forEach(function (b) { b.classList.remove('on'); });
+    this.classList.add('on');
+    var v = VIEWS[this.getAttribute('data-view')];
+    if (v) fly = { theta: v.theta, phi: v.phi, r: v.r, t: new THREE.Vector3(v.tx, v.ty, v.tz), p: 0 };
+  });
+});
+
+// ── RENDER LOOP ───────────────────────────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  if (fly) {
+    fly.p = Math.min(1, fly.p + .022);
+    var ease = 1 - Math.pow(1 - fly.p, 3), k = ease * .1;
+    sph.theta += (fly.theta - sph.theta) * k;
+    sph.phi   += (fly.phi   - sph.phi)   * k;
+    radius    += (fly.r     - radius)     * k;
+    tgt.lerp(fly.t, k);
+    if (fly.p >= 1) fly = null;
+  }
+  updateCueTimeline();
+  updateCam();
+  checkHover();
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', function () {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+updateCam();
+animate();
+</script>
+</body>
+</html>
