@@ -1,202 +1,296 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VEN-VIZ BETA</title>
+<title>VenueViz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Work+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
-body { background:#15171c; color:#fff; font-family:'Courier New',monospace; overflow:hidden; }
+
+/* THEME TOKENS — architectural-blueprint direction: a paper ground, three ink
+   grays, one accent (a "redline" annotation color), no rounded/glass chrome.
+   Dark is a true neutral gray, not a blue reinterpretation, so both modes are
+   the same object under different light. Toggled via [data-theme] on <html>;
+   everything below reads these instead of hardcoded colors so the runtime
+   toggle actually repaints the whole app, not just a few elements.
+   NOTE: the WebGL 3D viewport's own background/fog (scene.background, in the
+   THREE.js setup) is intentionally NOT tied to this toggle — that's the show
+   environment, not UI chrome, and re-deriving it from theme risks fighting
+   the separate Sun/Time-of-Day feature's own day/night lighting. */
+html[data-theme="dark"] {
+  --paper:#1B1B1E; --ink-1:#F1F1F3; --ink-2:#9C9CA3; --ink-3:#68686F;
+  --line:rgba(241,241,243,.13); --line-strong:rgba(241,241,243,.3);
+  --accent:#D6D6DA; --accent-ink:#1B1B1E; --accent-soft:rgba(241,241,243,.16);
+  --success:#3ECF6E; --success-ink:#08290f; --success-soft:rgba(62,207,110,.14);
+  --panel:rgba(241,241,243,.045); --panel-2:rgba(241,241,243,.07);
+  --track:rgba(0,0,0,.35); --overlay:rgba(10,10,11,.9);
+}
+html[data-theme="light"] {
+  --paper:#F4EFE5; --ink-1:#1C1E22; --ink-2:#5B5B57; --ink-3:#96938A;
+  --line:rgba(28,30,34,.14); --line-strong:rgba(28,30,34,.35);
+  --accent:#4A4A50; --accent-ink:#ffffff; --accent-soft:rgba(28,30,34,.12);
+  --success:#2E8B4F; --success-ink:#ffffff; --success-soft:rgba(46,139,79,.12);
+  --panel:rgba(28,30,34,.035); --panel-2:rgba(28,30,34,.06);
+  --track:rgba(0,0,0,.08); --overlay:rgba(244,239,229,.94);
+}
+body { background:var(--paper); color:var(--ink-1); font-family:'Work Sans',system-ui,sans-serif; overflow:hidden; }
 canvas { display:block; }
+.mono { font-family:'IBM Plex Mono',monospace; }
+.serif { font-family:'Fraunces',serif; }
 
 /* SIDEBAR */
 #sidebar {
   position:fixed; top:0; left:0; bottom:0; width:280px; overflow-y:auto;
-  background:rgba(12,14,20,.96); border-right:1px solid rgba(255,255,255,.08);
+  background:var(--paper); border-right:1px solid var(--line-strong);
   padding:18px 16px 24px; z-index:10; display:flex; flex-direction:column; gap:22px;
   transition:transform .22s ease;
 }
 #sidebar.collapsed { transform:translateX(-100%); }
 #sidebar-toggle {
-  position:fixed; top:14px; left:294px; z-index:11; width:26px; height:26px;
-  background:rgba(12,14,20,.96); border:1px solid rgba(255,255,255,.14); border-radius:3px;
-  color:#8a8f9a; cursor:pointer; font-size:12px; display:flex; align-items:center; justify-content:center;
+  position:fixed; top:14px; left:294px; z-index:11; width:20px; height:20px;
+  background:var(--paper); border:1px solid var(--line-strong); border-radius:4px;
+  color:var(--ink-2); cursor:pointer; font-size:10px; display:flex; align-items:center; justify-content:center;
   transition:left .22s ease;
 }
-#sidebar-toggle:hover { color:#d0d4dc; border-color:rgba(255,255,255,.3); }
+#sidebar-toggle:hover { color:var(--ink-1); border-color:var(--ink-1); }
 #sidebar-toggle.collapsed { left:14px; }
+
+#theme-toggle {
+  position:fixed; top:14px; left:320px; z-index:11; width:20px; height:20px;
+  background:var(--paper); border:1px solid var(--line-strong); border-radius:4px;
+  color:var(--ink-2); cursor:pointer; font-size:10px; display:flex; align-items:center; justify-content:center;
+}
+#theme-toggle:hover { color:var(--ink-1); border-color:var(--ink-1); }
 
 /* MASTER TIMELINE — floating, not inside a sidebar section, since it drives
    both LED Visuals and Lighting together and doesn't belong to just one. */
 #tl-widget {
-  position:fixed; top:14px; left:50%; transform:translateX(-50%); z-index:11;
-  display:none; flex-direction:column; gap:12px; width:880px;
-  background:rgba(12,14,20,.96); border:1px solid rgba(255,255,255,.14); border-radius:16px;
-  padding:20px 28px 24px; font-family:'Courier New',monospace;
+  position:fixed; bottom:14px; left:300px; right:210px; margin:0 auto; max-width:880px; z-index:11;
+  display:none; flex-direction:column; gap:12px; box-sizing:border-box;
+  max-height:42vh; overflow-y:auto;
+  background:var(--paper); border:1px solid var(--line-strong); border-radius:6px;
+  padding:14px 20px 16px;
 }
-#tl-transport { display:flex; align-items:center; gap:16px; }
-#tl-transport button {
-  background:rgba(55,130,255,.16); border:1px solid rgba(55,130,255,.5); color:#8cc0ff;
-  width:60px; height:52px; border-radius:8px; cursor:pointer; font-size:26px; flex-shrink:0;
-}
-#tl-transport button:hover { background:rgba(55,130,255,.3); color:#c5e0ff; }
-#tl-transport button.on { background:rgba(55,130,255,.34); color:#c5e0ff; }
-#tl-scrub-wrap {
-  flex:1; height:20px; background:#1a1e28; border-radius:10px; overflow:hidden; cursor:pointer;
-  position:relative;
-}
-#tl-scrub-fill { height:100%; background:linear-gradient(90deg,#2255cc,#5aa0ff); width:0%; }
-#tl-time { font-size:20px; color:#8a8f9a; white-space:nowrap; width:164px; text-align:right; font-variant-numeric:tabular-nums; }
-#tl-lanes { display:flex; flex-direction:column; gap:6px; margin-top:4px; }
-.tl-lane { display:flex; align-items:center; gap:16px; transition:opacity .15s; }
-.tl-lane-label { font-size:18px; color:#7a7f8a; width:200px; flex-shrink:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.tl-lane-track { flex:1; height:10px; background:#1a1e28; border-radius:6px; overflow:hidden; position:relative; }
-.tl-lane-fill { height:100%; width:0%; background:#4aba60; }
-#tl-light-track .tl-lane-fill, #tl-light-fill { background:#ffa01e; }
-.tl-tick { position:absolute; top:0; bottom:0; width:2px; background:rgba(255,255,255,.35); }
+#tl-master { display:flex; align-items:center; gap:8px; padding-bottom:10px; border-bottom:1px solid var(--line); }
+#tl-master .btn { width:auto; padding:5px 12px; }
+#tl-master .tl-master-label { font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-3); margin-right:auto; }
+#tl-lanes { display:flex; flex-direction:column; gap:10px; }
+.tl-lane { display:flex; align-items:center; gap:10px; transition:opacity .15s; }
+.tl-lane-label { font-size:13px; color:var(--ink-2); width:110px; flex-shrink:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tl-btn { background:var(--panel); border:1px solid var(--line-strong); color:var(--ink-1); width:28px; height:24px; border-radius:4px; cursor:pointer; font-size:12px; flex-shrink:0; padding:0; }
+.tl-btn:hover { background:var(--panel-2); }
+.tl-btn.on { background:var(--accent); border-color:var(--ink-1); color:var(--accent-ink); }
+.tl-lane-track { flex:1; height:12px; background:var(--track); border-radius:3px; overflow:hidden; position:relative; cursor:pointer; touch-action:none; }
+.tl-lane-fill { height:100%; width:0%; background:var(--accent); pointer-events:none; }
+.tl-lane-time { font-size:11px; color:var(--ink-2); white-space:nowrap; width:190px; text-align:right; font-variant-numeric:tabular-nums; font-family:'IBM Plex Mono',monospace; }
+.tl-tick { position:absolute; top:0; bottom:0; width:1px; background:var(--ink-1); opacity:.4; }
 
 /* Type hierarchy: title > section header > button label > helper text. Headers
    must clearly outrank the controls they group, so they're sized above button
    text, not below it. */
-#sb-title { font-size:19px; font-weight:bold; letter-spacing:.14em; color:#eaf0f8; text-transform:uppercase; margin-bottom:2px; }
+#sb-title-name { font-family:'Fraunces',serif; font-size:20px; font-weight:600; color:var(--ink-1); line-height:1.1; }
+#sb-title-sub { font-size:9.5px; letter-spacing:.13em; color:var(--ink-2); text-transform:uppercase; margin-top:4px; }
+#sb-title-by { font-size:9px; letter-spacing:.1em; color:var(--ink-3); text-transform:uppercase; margin-top:2px; }
 .sb-section { display:flex; flex-direction:column; gap:8px; }
 .sb-header {
-  font-size:15px; font-weight:bold; letter-spacing:.13em; color:#7fb3ff; text-transform:uppercase;
-  padding-bottom:7px; border-bottom:1px solid rgba(255,255,255,.12);
+  font-size:11px; font-weight:600; letter-spacing:.12em; color:var(--ink-2); text-transform:uppercase;
+  padding-bottom:7px; border-bottom:1px solid var(--ink-1);
 }
-.sb-empty { font-size:11px; color:#555; line-height:1.6; padding:2px 0; }
+.sb-empty { font-size:11px; color:var(--ink-3); line-height:1.6; padding:2px 0; }
 .sb-grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 
-.btn { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.09); color:#8a8f9a; padding:10px 16px; font-family:'Courier New',monospace; font-size:14px; letter-spacing:.1em; cursor:pointer; transition:all .12s; text-transform:uppercase; border-radius:3px; white-space:normal; line-height:1.4; width:100%; text-align:left; }
-.btn:hover { background:rgba(255,255,255,.09); color:#d0d4dc; border-color:rgba(255,255,255,.22); }
-.btn.on  { background:rgba(55,130,255,.16); border-color:rgba(55,130,255,.5); color:#5aa0ff; }
-.btn.grn { background:rgba(50,180,80,.13); border-color:rgba(50,180,80,.42); color:#4aba60; }
-.btn.grn:hover { background:rgba(50,180,80,.24); }
-.btn.amber { background:rgba(255,160,30,.11); border-color:rgba(255,160,30,.38); color:#ffa01e; }
-.btn.blue { background:rgba(55,130,255,.14); border-color:rgba(55,130,255,.45); color:#5aa0ff; }
-.btn.blue:hover { background:rgba(55,130,255,.24); }
+.btn { background:var(--panel); border:1px solid var(--line-strong); color:var(--ink-1); padding:5px 8px; font-family:'Work Sans',sans-serif; font-size:11px; font-weight:500; letter-spacing:.01em; cursor:pointer; transition:all .12s; border-radius:4px; white-space:normal; line-height:1.4; width:100%; text-align:left; }
+.btn:hover { background:var(--panel-2); border-color:var(--ink-2); }
+.btn.on { background:var(--accent-soft); border-color:var(--ink-1); color:var(--ink-1); }
+.btn.on:hover { background:var(--accent); color:var(--accent-ink); }
+/* "Loaded" — a file actually landed, distinct from "on/selected." Green so it
+   never gets confused with the accent used for selection state. */
+.btn.loaded { background:var(--success-soft); border-color:var(--success); color:var(--success); }
+.btn.loaded:hover { background:var(--success); color:var(--success-ink); }
 .sb-grid2 .btn { text-align:center; }
 input[type=file] { display:none; }
 
 /* SCREEN VIDEO BUTTONS — injected dynamically per added screen */
+.lib-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 0; font-size:11px; color:var(--ink-2); border-bottom:1px solid var(--line); }
+.lib-row span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:'IBM Plex Mono',monospace; font-size:10.5px; }
+.lib-row button { background:none; border:none; color:var(--ink-3); cursor:pointer; font-size:11px; flex-shrink:0; }
+.lib-row button:hover { color:var(--ink-1); }
+.drop-target { border:1px dashed var(--ink-3); border-radius:4px; padding:14px 8px; text-align:center; font-size:11px; color:var(--ink-3); transition:all .12s; }
+.drop-target.drag, #dropzone .dz-box.drag { border-color:var(--ink-1); color:var(--ink-1); background:var(--panel-2); }
+.screen-lib-select { background:var(--panel); border:1px solid var(--line-strong); color:var(--ink-1); padding:5px 6px; font-family:'Work Sans',sans-serif; font-size:11px; border-radius:4px; width:100%; }
 #screen-btns { display:flex; flex-direction:column; gap:10px; }
 .screen-btn-group { display:flex; flex-direction:column; gap:4px; }
-.screen-btn-name { font-size:12px; letter-spacing:.08em; color:#9aa0ab; text-transform:uppercase; padding:0 2px; }
+.screen-btn-name { font-size:11px; letter-spacing:.04em; color:var(--ink-2); text-transform:uppercase; padding:0 2px; }
+.screen-btn-name.loaded { background:var(--success-soft); border:1px solid var(--success); color:var(--success); border-radius:4px; padding:5px 8px; }
+.screen-btn-name .loaded-file { font-family:'IBM Plex Mono',monospace; font-size:9.5px; letter-spacing:0; text-transform:none; color:var(--success); opacity:.8; margin-top:2px; }
+.screen-flip-btn { background:none; border:1px solid var(--line-strong); border-radius:4px; color:var(--ink-2); cursor:pointer; font-size:10px; padding:4px 8px; width:100%; text-align:left; }
+.screen-flip-btn:hover { color:var(--ink-1); border-color:var(--ink-2); }
 
 /* MINIMAP */
 #minimap-wrap { display:flex; flex-direction:column; align-items:center; gap:6px; margin-top:4px; }
-#minimap { width:180px; height:180px; border-radius:50%; background:radial-gradient(circle, #1a1e28 0%, #101216 100%); border:1px solid rgba(255,255,255,.14); }
-#minimap-label { font-size:10px; letter-spacing:.06em; color:#6a7280; text-align:center; font-variant-numeric:tabular-nums; }
+#minimap { width:180px; height:180px; border-radius:50%; background:var(--panel); border:1px solid var(--line-strong); }
+#minimap-label { font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.02em; color:var(--ink-3); text-align:center; font-variant-numeric:tabular-nums; }
 
 /* DROPZONE */
-#dropzone { position:fixed; inset:0; display:none; background:rgba(10,12,18,.94); z-index:50; align-items:center; justify-content:center; flex-direction:column; gap:16px; }
+#dropzone { position:fixed; inset:0; display:none; background:var(--overlay); z-index:50; align-items:center; justify-content:center; flex-direction:column; gap:16px; }
 #dropzone.open { display:flex; }
-.dz-box { border:1px dashed rgba(55,130,255,.4); padding:36px 54px; border-radius:4px; text-align:center; pointer-events:none; max-width:460px; }
-.dz-box h2 { font-size:12px; letter-spacing:.2em; color:#5aa0ff; text-transform:uppercase; margin-bottom:10px; }
-.dz-box p { font-size:10px; color:#444; line-height:2.2; }
-.dz-close { font-size:9px; color:#333; cursor:pointer; pointer-events:all; }
-.dz-close:hover { color:#888; }
+.dz-box { border:1px dashed var(--ink-2); padding:36px 54px; border-radius:4px; text-align:center; pointer-events:none; max-width:460px; }
+#dropzone .dz-box { pointer-events:all; }
+.dz-box h2 { font-size:12px; letter-spacing:.15em; color:var(--ink-1); text-transform:uppercase; margin-bottom:10px; }
+.dz-box p { font-size:11px; color:var(--ink-3); line-height:2.2; }
+.dz-close { font-size:10px; color:var(--ink-3); cursor:pointer; pointer-events:all; }
+.dz-close:hover { color:var(--ink-1); }
 
 /* MANUAL SCREEN FORM */
-#screenform-overlay { position:fixed; inset:0; display:none; background:rgba(10,12,18,.94); z-index:50; align-items:center; justify-content:center; }
-#screenform-overlay .dz-box { pointer-events:all; text-align:left; max-width:320px; }
+#screenform-overlay { position:fixed; inset:0; display:none; background:transparent; pointer-events:none; z-index:50; align-items:center; justify-content:flex-start; align-items:flex-start; padding-left:296px; }
+#screenform-overlay .dz-box { pointer-events:all; text-align:left; width:300px; max-height:calc(100vh - 32px); overflow-y:auto; overflow-x:hidden; padding:20px 22px; box-sizing:border-box; background:var(--paper); border-style:solid; }
 .field { display:flex; flex-direction:column; gap:4px; margin-bottom:10px; }
-.field label { font-size:8px; letter-spacing:.12em; color:#666; text-transform:uppercase; }
+.field label { font-size:9px; letter-spacing:.08em; color:var(--ink-3); text-transform:uppercase; }
 .field input, .field select {
-  background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.15); color:#eee;
-  padding:6px 8px; font-family:'Courier New',monospace; font-size:11px; border-radius:2px;
+  background:var(--panel); border:1px solid var(--line-strong); color:var(--ink-1);
+  padding:6px 8px; font-family:'IBM Plex Mono',monospace; font-size:11px; border-radius:3px;
 }
+.field input, .field select { min-width:0; width:100%; box-sizing:border-box; }
 .field-row { display:flex; gap:8px; }
+.axis { flex:1; min-width:0; display:flex; align-items:stretch; }
+.axis span { background:var(--ax); color:#fff; font-size:10px; font-weight:600; padding:0 6px; display:flex; align-items:center; border-radius:3px 0 0 3px; }
+.axis input { flex:1; min-width:0; width:100%; border-radius:0 3px 3px 0; }
 .field-row .field { flex:1; }
-.screen-row { display:flex; justify-content:space-between; align-items:center; padding:4px 0; font-size:9px; color:#888; border-bottom:1px solid rgba(255,255,255,.06); }
-.screen-row button { background:none; border:none; color:#c66; cursor:pointer; font-size:9px; text-transform:uppercase; letter-spacing:.08em; }
-.screen-row button:hover { color:#e88; }
+.screen-row { display:flex; justify-content:space-between; align-items:center; padding:4px 0; font-size:11px; color:var(--ink-2); border-bottom:1px solid var(--line); }
+.screen-row button { background:none; border:none; color:var(--ink-1); cursor:pointer; font-size:10px; text-transform:uppercase; letter-spacing:.06em; }
+.screen-row button:hover { opacity:.7; }
 
-/* LAYERS PANEL */
-#layers-panel { position:fixed; top:50px; right:18px; background:rgba(12,14,20,.97); border:1px solid #1a1a22; padding:12px 14px; min-width:200px; z-index:10; display:none; max-height:72vh; overflow-y:auto; }
-#layers-panel h3 { font-size:8px; letter-spacing:.2em; color:#333; text-transform:uppercase; margin-bottom:10px; }
+/* VIEWPORT HUD — everything about the 3D view itself (view-layout switching,
+   visibility toggles, camera presets) is anchored to the viewport rather than
+   the sidebar, DCC-style, so it stays available regardless of sidebar state
+   and reads as "about this view" rather than "about loading a file." */
+#vp-hud-top { position:fixed; top:14px; right:18px; z-index:10; display:flex; gap:8px; align-items:center; }
+.vp-hud-group { display:flex; gap:3px; background:var(--paper); border:1px solid var(--line-strong); border-radius:4px; padding:3px; }
+.vp-icon-btn {
+  width:24px; height:24px; display:flex; align-items:center; justify-content:center;
+  background:transparent; border:1px solid transparent; border-radius:3px;
+  color:var(--ink-2); font-family:'Work Sans',sans-serif; font-size:11px; cursor:pointer;
+}
+.vp-icon-btn:hover { background:var(--panel-2); color:var(--ink-1); }
+.vp-icon-btn.on { background:var(--accent-soft); border-color:var(--ink-1); color:var(--ink-1); }
+#vp-hud-top > .vp-icon-btn { background:var(--paper); border-color:var(--line-strong); width:30px; height:30px; }
+
+#vp-camera-panel {
+  position:fixed; bottom:18px; right:18px; z-index:10; background:var(--paper);
+  border:1px solid var(--line-strong); border-radius:4px; padding:10px; width:170px;
+}
+
+/* LAYERS PANEL — "Visibility": view-category toggles (always available) plus
+   MVR layer rows (populated once an MVR is loaded). One merged panel instead
+   of two separate mechanisms for the same idea (show/hide parts of the scene). */
+#layers-panel { position:fixed; top:56px; right:18px; background:var(--paper); border:1px solid var(--line-strong); padding:12px 14px; min-width:200px; z-index:10; display:none; max-height:72vh; overflow-y:auto; border-radius:4px; }
+#layers-panel h3 { font-size:10px; letter-spacing:.15em; color:var(--ink-3); text-transform:uppercase; margin-bottom:10px; }
+#visibility-view-toggles { display:flex; flex-direction:column; gap:6px; padding-bottom:10px; margin-bottom:10px; border-bottom:1px solid var(--line-strong); }
 .lrow { display:flex; align-items:center; gap:8px; margin-bottom:7px; cursor:pointer; }
-.ldot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
-.lname { font-size:9px; color:#555; flex:1; }
-.lrow.on .lname { color:#aaa; }
-.lcount { font-size:8px; color:#2a2a2a; }
+.ldot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+.lname { font-size:11px; color:var(--ink-3); flex:1; }
+.lrow.on .lname { color:var(--ink-1); }
+.lcount { font-size:10px; color:var(--ink-3); }
 
 /* CUE PANEL */
-#cue-panel { position:fixed; top:18px; left:300px; background:rgba(12,14,20,.97); border:1px solid #1a1a22; padding:14px 16px; min-width:280px; z-index:10; display:none; }
-#cue-panel h3 { font-size:8px; letter-spacing:.2em; color:#333; text-transform:uppercase; margin-bottom:10px; }
-#cue-transport { display:flex; gap:8px; align-items:center; margin-bottom:10px; }
-#cue-progress-wrap { flex:1; height:6px; background:#1a1e28; border-radius:3px; overflow:hidden; cursor:pointer; }
-#cue-bar-fill { height:100%; background:linear-gradient(90deg,#2255cc,#5aa0ff); width:0%; transition:width .08s linear; }
-#cue-time-display { font-size:9px; color:#444; width:38px; text-align:right; font-variant-numeric:tabular-nums; }
+#cue-panel { position:fixed; top:18px; left:300px; background:var(--paper); border:1px solid var(--line-strong); padding:14px 16px; min-width:280px; z-index:10; display:none; border-radius:4px; }
+#cue-panel h3 { font-size:10px; letter-spacing:.15em; color:var(--ink-3); text-transform:uppercase; margin-bottom:10px; }
 #cue-list { display:flex; flex-direction:column; gap:4px; max-height:52vh; overflow-y:auto; }
-.crow { display:flex; align-items:center; gap:8px; cursor:pointer; padding:5px 6px; border-radius:2px; border-left:2px solid transparent; }
-.crow:hover { background:rgba(255,255,255,.04); }
-.crow.playing { background:rgba(55,130,255,.1); border-left-color:#5aa0ff; }
-.crow.next { background:rgba(255,160,30,.05); border-left-color:rgba(255,160,30,.4); }
-.cnum  { font-size:9px; color:#2a2a2a; width:22px; flex-shrink:0; }
-.cname { font-size:9px; color:#555; flex:1; }
-.crow.playing .cname { color:#8abcff; }
-.crow.next    .cname { color:#cc8822; }
-.ctime { font-size:8px; color:#2a2a2a; width:32px; text-align:right; }
+.crow { display:flex; align-items:center; gap:8px; cursor:pointer; padding:5px 6px; border-radius:3px; border-left:2px solid transparent; }
+.crow:hover { background:var(--panel); }
+.crow.playing { background:var(--accent-soft); border-left-color:var(--ink-1); }
+.crow.next { background:var(--panel); border-left-color:var(--ink-3); }
+.cnum  { font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--ink-3); width:22px; flex-shrink:0; }
+.cname { font-size:11px; color:var(--ink-2); flex:1; }
+.crow.playing .cname { color:var(--ink-1); }
+.crow.next    .cname { color:var(--ink-1); }
+.ctime { font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--ink-3); width:32px; text-align:right; }
 .cswatch { display:flex; gap:2px; flex-shrink:0; }
 .cs { width:5px; height:5px; border-radius:1px; }
 
 /* TOOLTIP */
-#tooltip { position:fixed; pointer-events:none; z-index:20; background:rgba(12,14,20,.97); border:1px solid #222; padding:8px 12px; font-size:9px; color:#777; line-height:1.9; display:none; max-width:260px; }
+#tooltip { position:fixed; pointer-events:none; z-index:20; background:var(--paper); border:1px solid var(--line-strong); padding:8px 12px; font-size:10px; color:var(--ink-2); line-height:1.9; display:none; max-width:260px; border-radius:4px; }
 #tooltip.show { display:block; }
-#tooltip strong { color:#ccc; display:block; margin-bottom:3px; font-size:10px; }
+#tooltip strong { color:var(--ink-1); display:block; margin-bottom:3px; font-size:11px; }
 
 /* STATUS MSG */
-#status-msg { position:fixed; bottom:14px; left:calc(50% + 140px); transform:translateX(-50%); font-size:10px; color:#5ad48a; letter-spacing:.12em; pointer-events:none; z-index:5; background:rgba(12,14,20,.92); padding:5px 16px; border-radius:2px; border:1px solid #1a2a1a; transition:opacity .4s; }
+#status-msg { position:fixed; top:14px; left:356px; max-width:calc(100vw - 356px - 230px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; font-weight:500; color:var(--ink-1); letter-spacing:.08em; pointer-events:none; z-index:30; background:var(--paper); padding:8px 18px; border-radius:4px; border:1px solid var(--line-strong); transition:opacity .15s; }
 #status-msg:empty { opacity:0; }
+
+/* MULTI-VIEW OVERLAYS — thin dividers + a preset-picker per secondary viewport.
+   Sits in its own full-window div (#viewport-overlays) above the canvas since
+   the canvas itself is one element covering the whole window; the actual
+   split happens in WebGL via renderer.setViewport/setScissor, this is just
+   the visual seam + label drawn in CSS at the same rectangles. */
+.vp-pane { position:absolute; box-sizing:border-box; border:2px solid var(--ink-2); box-shadow:inset 0 0 0 1px var(--paper); }
+.vp-pane-label { position:absolute; top:8px; left:10px; display:flex; align-items:center; gap:6px; pointer-events:all; }
+.vp-pane.at-left .vp-pane-label { left:10px; }
+body:has(#sidebar:not(.collapsed)) .vp-pane.at-left .vp-pane-label { left:290px; }
+.vp-pane-label select {
+  background:var(--paper); border:1px solid var(--line-strong); color:var(--ink-1);
+  font-family:'IBM Plex Mono',monospace; font-size:9px; letter-spacing:.04em; text-transform:uppercase;
+  padding:3px 5px; border-radius:3px; cursor:pointer;
+}
 
 /* SCREEN LABELS — DOM overlay, camera-projected each frame so text stays crisp
    and a fixed size regardless of zoom (a 3D sprite can't do that cleanly). */
-.screen-label { position:fixed; transform:translate(-50%,-100%); transform-origin:50% 100%; transition:opacity .1s linear; pointer-events:none; z-index:8; background:rgba(8,10,14,.86); border:1px solid rgba(255,255,255,.22); border-radius:8px; padding:10px 14px; font-family:'Courier New',monospace; white-space:nowrap; }
-.screen-label .sl-name { font-size:24px; font-weight:bold; color:#eaf6ff; letter-spacing:.03em; }
-.screen-label .sl-size { font-size:15px; color:#9fd2ff; margin-top:4px; }
-.screen-label .sl-media { font-size:13px; margin-top:3px; }
-.screen-label .sl-media.ok { color:#9fffb0; }
-.screen-label .sl-media.mismatch { color:#ff9a55; }
-.screen-label .sl-media.none { color:#666; }
-.screen-label .sl-file { font-size:12px; color:#aaa; margin-top:2px; }
+.screen-label { position:fixed; transform:translate(-50%,-100%); transform-origin:50% 100%; transition:opacity .1s linear; pointer-events:none; z-index:8; background:var(--paper); border:1px solid var(--line-strong); border-radius:6px; padding:10px 14px; white-space:nowrap; }
+.screen-label .sl-name { font-size:20px; font-weight:600; color:var(--ink-1); letter-spacing:.01em; }
+.screen-label .sl-size { font-family:'IBM Plex Mono',monospace; font-size:13px; color:var(--ink-1); margin-top:4px; }
+.screen-label .sl-media { font-family:'IBM Plex Mono',monospace; font-size:12px; margin-top:3px; }
+.screen-label .sl-media.ok { color:var(--ink-2); }
+.screen-label .sl-media.mismatch { color:var(--ink-1); }
+.screen-label .sl-media.none { color:var(--ink-3); }
+.screen-label .sl-file { font-size:11px; color:var(--ink-3); margin-top:2px; }
 .screen-label .sl-load-btn {
   pointer-events:all; margin-top:8px; display:block; width:100%; text-align:center;
-  background:rgba(55,130,255,.16); border:1px solid rgba(55,130,255,.5); color:#5aa0ff;
-  padding:6px 10px; font-family:'Courier New',monospace; font-size:12px; letter-spacing:.08em;
-  text-transform:uppercase; border-radius:4px; cursor:pointer;
+  background:var(--accent); border:1px solid var(--accent); color:var(--accent-ink);
+  padding:6px 10px; font-family:'Work Sans',sans-serif; font-size:11px; font-weight:600; letter-spacing:.03em;
+  border-radius:4px; cursor:pointer;
 }
-.screen-label .sl-load-btn:hover { background:rgba(55,130,255,.28); }
+.screen-label .sl-load-btn:hover { opacity:.85; }
 </style>
 </head>
 <body>
 
 <button id="sidebar-toggle" title="Collapse sidebar">◀</button>
+<button id="theme-toggle" title="Toggle light/dark">☀</button>
 
-<!-- Cross-cutting master transport, not tucked inside one sidebar section —
-     it drives BOTH screen video playback and the lighting cue timeline together. -->
+<!-- Per-track timeline: each screen, lighting and audio has its own transport. -->
 <div id="tl-widget">
-  <div id="tl-transport">
-    <button id="tl-sync" title="Go to 00:00">⏮</button>
-    <button id="tl-playpause" title="Play / Pause">▶</button>
-    <div id="tl-scrub-wrap" title="Click or drag to scrub"><div id="tl-scrub-fill"></div></div>
-    <div id="tl-time">0:00 / 0:00</div>
+  <div id="tl-master">
+    <span class="tl-master-label">Timeline</span>
+    <button class="btn" id="tl-master-pause" title="Pause every track">Pause</button>
+    <button class="btn" id="tl-master-restart" title="Restart every track from 00:00:00,000 and play them together">Restart</button>
+    <button class="btn" id="tl-master-play" title="Play every track from where it is">Play</button>
   </div>
   <div id="tl-lanes"></div>
-  <div class="tl-lane">
-    <div class="tl-lane-label">Lighting</div>
-    <div id="tl-light-track" class="tl-lane-track"><div id="tl-light-fill" class="tl-lane-fill"></div></div>
-  </div>
 </div>
 
 <div id="sidebar">
-  <div id="sb-title">VEN-VIZ BETA</div>
+  <div>
+    <div id="sb-title-name">VenueViz</div>
+    <div id="sb-title-sub">Real-Time Show Visualization</div>
+    <div id="sb-title-by">Tom Zhang</div>
+  </div>
 
   <div class="sb-section">
     <div class="sb-header">Stage Build</div>
-    <button class="btn grn" id="btn-load-mvr">☁ Load MVR</button>
-    <button class="btn grn" id="btn-add-screen">Enter Screen Specs</button>
-    <button class="btn" id="btn-layers" style="display:none">Layers</button>
+    <button class="btn" id="btn-load-mvr">Load MVR</button>
+    <div class="sb-empty" id="mvr-loaded-info" style="display:none"></div>
+    <button class="btn" id="btn-clear-mvr" style="display:none">Clear MVR</button>
+    <button class="btn" id="btn-add-screen">Load Screen Specs (No MVR available)</button>
+  </div>
+
+  <div class="sb-section" id="media-library">
+    <div class="sb-header">Media Library</div>
+    <label class="btn" for="input-library">Add Media (video / image)</label>
+    <input type="file" id="input-library" accept="video/*,image/*" multiple>
+    <div class="drop-target" id="lib-drop">Drop video / image files here</div>
+    <div class="sb-empty" id="lib-empty">Then swap them onto any screen from its dropdown below. Kept for this session only.</div>
+    <div id="lib-list"></div>
   </div>
 
   <div class="sb-section">
@@ -207,40 +301,56 @@ input[type=file] { display:none; }
 
   <div class="sb-section">
     <div class="sb-header">Lighting</div>
-    <label class="btn amber" for="input-cue" id="lbl-cue">♪ Load Lighting</label>
+    <label class="btn" for="input-cue" id="lbl-cue">Load Lighting</label>
     <input type="file" id="input-cue" accept=".json">
+    <div class="sb-empty" id="lighting-loaded-info" style="display:none"></div>
+    <button class="btn" id="btn-clear-lighting" style="display:none">Clear Lighting</button>
     <button class="btn" id="btn-cues" style="display:none">Cue List</button>
   </div>
 
   <div class="sb-section">
-    <div class="sb-header">Camera</div>
-    <div class="sb-grid2">
-      <button class="btn on" data-view="front">FRONT</button>
-      <button class="btn"    data-view="top">TOP</button>
-      <button class="btn"    data-view="side">SIDE</button>
-      <button class="btn"    data-view="foh">FOH</button>
-    </div>
-    <div id="minimap-wrap">
-      <canvas id="minimap" width="180" height="180"></canvas>
-      <div id="minimap-label">X 0.0  Y 0.0  Z 0.0</div>
-    </div>
+    <div class="sb-header">Audio</div>
+    <label class="btn" for="input-audio" id="lbl-audio">Load Audio Track</label>
+    <input type="file" id="input-audio" accept="audio/*">
+    <div class="sb-empty" id="sb-audio-name" style="display:none"></div>
+    <button class="btn" id="btn-remove-audio" style="display:none">Clear Audio</button>
   </div>
 
-  <div class="sb-section">
-    <div class="sb-header">View</div>
-    <button class="btn on" id="btn-view-visuals">Visuals</button>
-    <button class="btn on" id="btn-view-lighting">Lighting</button>
-    <button class="btn on" id="btn-view-stagegeo">Stage Geo</button>
-    <button class="btn" id="btn-view-crowd">Crowd</button>
-    <label class="btn" for="input-crowd-models">⇧ Load Crowd Figures (.gltf/.glb)</label>
-    <input type="file" id="input-crowd-models" accept=".gltf,.glb" multiple>
+  <!-- Sun/Time-of-Day: hidden per request, JS left intact and dormant (off by
+       default already) in case it's wanted again later. -->
+  <div class="sb-section" style="display:none">
+    <div class="sb-header">Sun / Time of Day</div>
+    <button class="btn" id="btn-sun-toggle">☀ Enable Sun Position</button>
+    <div class="field" style="margin-top:8px">
+      <label>Date</label>
+      <input type="date" id="sun-date" value="2026-07-15">
+    </div>
+    <div class="field">
+      <label id="sun-time-label">Time — 18:00</label>
+      <input type="range" id="sun-time" min="0" max="24" step="0.25" value="18" style="width:100%">
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Latitude</label>
+        <input type="number" id="sun-lat" step="0.0001" value="33.6803">
+      </div>
+      <div class="field">
+        <label>Longitude</label>
+        <input type="number" id="sun-lon" step="0.0001" value="-116.2378">
+      </div>
+    </div>
+    <div class="field">
+      <label>Venue heading (deg, 0 = true north faces upstage)</label>
+      <input type="number" id="sun-heading" step="1" value="0">
+    </div>
+    <div id="sun-readout" class="sb-empty">Sun position off — using default studio lighting</div>
   </div>
 
   <div class="sb-section">
     <div class="sb-header">Share</div>
-    <button class="btn" id="btn-share-link" style="display:none">🔗 Copy Share Link</button>
+    <button class="btn" id="btn-share-link" style="display:none">Copy Share Link</button>
     <button class="btn" id="btn-export-config" style="display:none">⇩ Export Config</button>
-    <label class="btn" for="input-import-config" id="lbl-import-config">⇧ Import Config</label>
+    <label class="btn" for="input-import-config" id="lbl-import-config">Import Config</label>
   </div>
   <input type="file" id="input-import-config" accept=".json">
 </div>
@@ -249,12 +359,12 @@ input[type=file] { display:none; }
   <div class="dz-box">
     <h2>Load MVR File</h2>
     <p>
-      Drag &amp; drop or browse.<br>
-      Load order: <strong style="color:#7ab4ff">GEO.mvr</strong> → <strong style="color:#7ab4ff">LX.mvr</strong> → <strong style="color:#7ab4ff">VENUE.mvr</strong><br>
+      Drop .mvr files on this box, or browse.<br>
+      Load order: <strong style="color:var(--ink-1)">GEO.mvr</strong> → <strong style="color:var(--ink-1)">LX.mvr</strong> → <strong style="color:var(--ink-1)">VENUE.mvr</strong><br>
       All three can be selected at once.
     </p>
     <br>
-    <label class="btn grn" for="input-mvr" style="pointer-events:all;cursor:pointer">Browse</label>
+    <label class="btn on" for="input-mvr" style="pointer-events:all;cursor:pointer">Browse</label>
     <input type="file" id="input-mvr" accept=".mvr,.zip" multiple>
   </div>
   <div class="dz-close" id="btn-close-dz">[ close ]</div>
@@ -268,71 +378,110 @@ input[type=file] { display:none; }
       <input type="text" id="sf-label" value="Screen">
     </div>
     <div class="field">
-      <label>Orientation</label>
-      <select id="sf-orient">
-        <option value="vertical">Vertical wall (faces downstage)</option>
-        <option value="horizontal">Horizontal floor (faces up)</option>
-      </select>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+        <input type="checkbox" id="sf-realunits" style="width:auto"> Enter real-life units (ft) instead of pixels
+      </label>
     </div>
     <div class="field-row">
       <div class="field">
-        <label>Width (ft)</label>
-        <input type="number" id="sf-width" step="0.01" placeholder="e.g. 59.05">
+        <label id="sf-width-label">Width (px)</label>
+        <input type="number" id="sf-width" step="1" min="1" value="1920">
       </div>
       <div class="field">
-        <label id="sf-dim2-label">Height (ft)</label>
-        <input type="number" id="sf-dim2" step="0.01" placeholder="e.g. 32.81">
+        <label id="sf-dim2-label">Height (px)</label>
+        <input type="number" id="sf-dim2" step="1" min="1" value="1080">
       </div>
     </div>
+    <div class="field" id="sf-pitch-field">
+      <label>Pixel pitch (mm) - sets physical size from pixels</label>
+      <input type="number" id="sf-pitch" step="0.1" min="0.1" value="8.8">
+    </div>
+    <div id="sf-aspect" style="font-size:11px;color:var(--ink-1);margin:-2px 0 10px"></div>
     <div class="field">
       <label>Attach to (auto-position)</label>
       <select id="sf-attach">
-        <option value="none">None — use Pos X/Y/Z below</option>
+        <option value="none">None — use Position below</option>
       </select>
     </div>
-    <div class="field-row">
-      <div class="field">
-        <label>Pos X (SR-/SL+)</label>
-        <input type="number" id="sf-x" step="0.01" value="0">
-      </div>
-      <div class="field">
-        <label>Pos Y (base ht)</label>
-        <input type="number" id="sf-y" step="0.01" value="0">
-      </div>
-      <div class="field">
-        <label>Pos Z (DS-/US+)</label>
-        <input type="number" id="sf-z" step="0.01" value="0">
+    <div class="field">
+      <label>Orientation</label>
+      <select id="sf-orient">
+        <option value="vertical">Vertical</option>
+        <option value="horizontal">Horizontal</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Position (ft)</label>
+      <div style="display:flex;gap:6px">
+        <div class="axis" style="--ax:#e5484d"><span>X</span><input type="number" id="sf-x" step="0.01" value="0"></div>
+        <div class="axis" style="--ax:#46a758"><span>Y</span><input type="number" id="sf-y" step="0.01" value="0"></div>
+        <div class="axis" style="--ax:#3e63dd"><span>Z</span><input type="number" id="sf-z" step="0.01" value="0"></div>
       </div>
     </div>
     <div class="field">
-      <label>Yaw (deg, 0 = facing straight downstage)</label>
-      <input type="number" id="sf-yaw" step="1" value="0">
+      <label>Rotation (deg)</label>
+      <div style="display:flex;gap:6px">
+        <div class="axis" style="--ax:#e5484d"><span>X</span><input type="number" id="sf-rx" step="1" value="0"></div>
+        <div class="axis" style="--ax:#46a758"><span>Y</span><input type="number" id="sf-ry" step="1" value="0"></div>
+        <div class="axis" style="--ax:#3e63dd"><span>Z</span><input type="number" id="sf-rz" step="1" value="0"></div>
+      </div>
     </div>
+    <input type="hidden" id="sf-blend" value="0">
     <div style="display:flex;gap:8px;margin-top:4px">
-      <button class="btn grn" id="sf-add" style="flex:1;pointer-events:all">Add Screen</button>
+      <button class="btn on" id="sf-add" style="flex:1;pointer-events:all">Add Screen</button>
       <button class="btn" id="sf-close" style="flex:1;pointer-events:all">Close</button>
     </div>
     <div id="sf-list"></div>
   </div>
 </div>
 
-<div id="layers-panel"><h3>Layers</h3><div id="layer-list"></div></div>
+<!-- VIEWPORT HUD — everything that's about the 3D view itself (not loading
+     files) lives anchored to the viewport, DCC-style, rather than the
+     sidebar: view-layout switching, visibility toggles, camera presets. -->
+<div id="vp-hud-top">
+  <div id="layout-btns" class="vp-hud-group">
+    <button class="vp-icon-btn on" data-layout="1" title="Single view">1</button>
+    <button class="vp-icon-btn" data-layout="2" title="2 views">2</button>
+    <button class="vp-icon-btn" data-layout="3" title="3 views">3</button>
+    <button class="vp-icon-btn" data-layout="4" title="4 views">4</button>
+  </div>
+  <button class="vp-icon-btn" id="btn-visibility" title="Visibility">👁</button>
+</div>
+
+<div id="layers-panel">
+  <h3>Visibility</h3>
+  <div id="visibility-view-toggles">
+    <button class="btn on" id="btn-view-visuals">Visuals</button>
+    <button class="btn on" id="btn-view-lighting">Lighting</button>
+    <button class="btn on" id="btn-view-stagegeo">Stage Geo</button>
+    <button class="btn" id="btn-view-crowd">Crowd</button>
+    <label class="btn" for="input-crowd-models">Load Crowd Figures (.gltf/.glb)</label>
+    <input type="file" id="input-crowd-models" accept=".gltf,.glb" multiple>
+  </div>
+  <div id="layer-list"></div>
+</div>
+
+<div id="vp-camera-panel">
+  <div class="sb-grid2">
+    <button class="btn on" data-view="front">FRONT</button>
+    <button class="btn"    data-view="top">TOP</button>
+    <button class="btn"    data-view="side">SIDE</button>
+    <button class="btn"    data-view="foh">FOH</button>
+  </div>
+  <div id="minimap-wrap">
+    <canvas id="minimap" width="150" height="150"></canvas>
+    <div id="minimap-label">X 0.0  Y 0.0  Z 0.0</div>
+  </div>
+</div>
 
 <div id="cue-panel">
   <h3>Cue Sequence</h3>
-  <div id="cue-transport">
-    <button class="btn grn" id="btn-play" style="padding:4px 12px">▶ PLAY</button>
-    <button class="btn"     id="btn-stop" style="padding:4px 10px">■ STOP</button>
-    <div id="cue-progress-wrap" title="Click to scrub">
-      <div id="cue-bar-fill"></div>
-    </div>
-    <div id="cue-time-display">0:00</div>
-  </div>
   <div id="cue-list"></div>
 </div>
 
 <div id="tooltip"></div>
 <div id="status-msg" id="status-msg"></div>
+<div id="viewport-overlays" style="position:fixed;inset:0;z-index:6;pointer-events:none"></div>
 
 <!-- Baked-in default crowd figures (static GLTF, no skin/animation) — parsed lazily on first Crowd toggle, not at page load. -->
 <script type="application/json" id="crowd-model-a">{
@@ -968,6 +1117,14 @@ input[type=file] { display:none; }
 // ── UTILS ─────────────────────────────────────────────────────────────────────
 function $id(id)  { return document.getElementById(id); }
 function status(msg) { var e = $id('status-msg'); if (e) e.textContent = msg; }
+// Applies an alpha to a '#rrggbb' theme color read from CSS — used where a
+// canvas 2D context needs a translucent version of a variable it can't
+// reference directly the way CSS can with color-mix/rgba(var(...)).
+function hexToRgba(hex, alpha) {
+  hex = hex.replace('#', '');
+  var r = parseInt(hex.substring(0, 2), 16), g = parseInt(hex.substring(2, 4), 16), b = parseInt(hex.substring(4, 6), 16);
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+}
 
 // ── THREE.JS SCENE ────────────────────────────────────────────────────────────
 var scene    = new THREE.Scene();
@@ -1464,7 +1621,8 @@ scene.add(gnd);
 scene.add(new THREE.AxesHelper(20));
 
 // ── LIGHTS ────────────────────────────────────────────────────────────────────
-scene.add(new THREE.AmbientLight(0x202428, .8));
+var ambientLight = new THREE.AmbientLight(0x202428, .8);
+scene.add(ambientLight);
 var keyLight = new THREE.DirectionalLight(0x182848, .75);
 keyLight.position.set(0, 30, 50);
 keyLight.target.position.set(0, 14, 0);
@@ -1474,6 +1632,38 @@ scene.add(keyLight); scene.add(keyLight.target);
 var mainGlow = new THREE.PointLight(0x1030aa, 0, 40);
 mainGlow.position.set(0, 18, -24);
 scene.add(mainGlow);
+
+// ── PBR ENVIRONMENT ──────────────────────────────────────────────────────────
+// A tiny procedural sky→ground gradient, fed through PMREMGenerator, gives
+// every existing MeshStandardMaterial (truss/deck blocks, fixture bodies,
+// screen backfills — all already PBR-ready) real specular reflections instead
+// of the flat, un-lit look a scene with no environment map has. Deliberately
+// NOT pairing this with sRGB output encoding / ACES tone mapping or
+// physicallyCorrectLights — those change how every existing light's exposure
+// reads scene-wide, and retuning that needs live visual verification in a
+// browser this environment can't do; adding just the environment map is a
+// safe, additive improvement that can't regress the current look.
+(function setupPBREnvironment() {
+  var canvas = document.createElement('canvas');
+  canvas.width = 4; canvas.height = 256;
+  var ctx = canvas.getContext('2d');
+  var grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0,    '#333a48');  // zenith
+  grad.addColorStop(0.45, '#3c4456');  // sky
+  grad.addColorStop(0.52, '#4a5266');  // horizon glow
+  grad.addColorStop(0.58, '#1a1c22');  // ground near horizon
+  grad.addColorStop(1,    '#0a0b0d');  // ground/nadir
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 4, 256);
+
+  var envSource = new THREE.CanvasTexture(canvas);
+  envSource.mapping = THREE.EquirectangularReflectionMapping;
+  var pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  scene.environment = pmrem.fromEquirectangular(envSource).texture;
+  pmrem.dispose();
+  envSource.dispose();
+})();
 
 // ── FIXTURE OBJECTS ───────────────────────────────────────────────────────────
 var fixtureObjects = [];
@@ -1552,18 +1742,21 @@ var geoVisible = true;
 // box would either dwarf a small screen setup or get dwarfed by a big one.
 // Built as unit (1x1x1) boxes and resized via .scale, so refitting is just a
 // scale+position update, not a geometry rebuild.
+// Hidden entirely for now: the boxes are not added to the scene. Set
+// SHOW_STAGE_CUBES = true (and reload) to bring them back.
+var SHOW_STAGE_CUBES = false;
 var stageCubeMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.95, metalness: 0.05 });
 var unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
 
 var stageFloorCube = new THREE.Mesh(unitBoxGeo, stageCubeMat);
 stageFloorCube.name = 'stage_floor_cube';
 stageFloorCube.visible = false;
-geoGroup.add(stageFloorCube);
+if (SHOW_STAGE_CUBES) geoGroup.add(stageFloorCube);
 
 var stageCubeBack = new THREE.Mesh(unitBoxGeo, stageCubeMat);
 stageCubeBack.name = 'stage_cube_back';
 stageCubeBack.visible = false;
-geoGroup.add(stageCubeBack);
+if (SHOW_STAGE_CUBES) geoGroup.add(stageCubeBack);
 
 // True ground level (the floor cube's actual bottom) — the crowd stands here,
 // not at stage height. Falls back to a sane default when there are no screens
@@ -1595,14 +1788,14 @@ function updateStageContext() {
   var spanX = Math.max(xMax - xMin, 10), spanZ = Math.max(zMax - zMin, 10);
   var floorW = spanX * 1.4, floorD = spanZ * 1.3;
   var floorH = Math.max(6, Math.min(24, Math.max(floorW, floorD) * 0.22));
-  stageFloorCube.visible = true;
+  stageFloorCube.visible = SHOW_STAGE_CUBES;
   stageFloorCube.scale.set(floorW, floorH, floorD);
   stageFloorCube.position.set((xMin + xMax) / 2, -floorH / 2, (zMin + zMax) / 2);
   STAGE_FLOOR_BOTTOM_Y = -floorH;
 
   if (maxVertH > 0) {
     var backW = spanX * 1.15, backH = maxVertH * 1.1, backD = Math.max(2, backW * 0.07);
-    stageCubeBack.visible = true;
+    stageCubeBack.visible = SHOW_STAGE_CUBES;
     stageCubeBack.scale.set(backW, backH, backD);
     stageCubeBack.position.set((xMin + xMax) / 2, backH / 2, maxScreenZ + backD / 2 + 1.5);
   } else {
@@ -1704,7 +1897,8 @@ function buildCrowdPrimitive() {
   for (var i = 0; i < CROWD_COUNT; i++) {
     crowdX.push((Math.random() * 2 - 1) * xHalf * (0.5 + 0.5 * Math.random()));
     crowdZ.push(zNear + Math.random() * (zFar - zNear));
-    crowdRotY.push(Math.random() * Math.PI * 2);
+    // Face the stage (+Z, glTF forward) with a +/-15 deg random offset.
+    crowdRotY.push((Math.random() * 2 - 1) * 15 * Math.PI / 180);
     crowdScale.push(0.9 + Math.random() * 0.25);
     crowdPhase.push(Math.random() * Math.PI * 2);
     crowdSpeed.push(2.2 + Math.random() * 1.6);   // varied jump tempo — reads as dancing, not synced
@@ -1855,8 +2049,7 @@ function updateCrowd(tSec) {
   if (crowdMode === 'models') {
     if (!crowdVariantMeshes.length) return;
     for (var i = 0; i < CROWD_COUNT; i++) {
-      var jumpY = Math.max(0, Math.sin(tSec * crowdSpeed[i] + crowdPhase[i])) * crowdJumpH[i];
-      pos.set(crowdX[i], STAGE_FLOOR_BOTTOM_Y + jumpY, crowdZ[i]);
+      pos.set(crowdX[i], STAGE_FLOOR_BOTTOM_Y, crowdZ[i]);
       quat.setFromAxisAngle(up, crowdRotY[i]);
       scl.setScalar(crowdScale[i]);
       globalM.compose(pos, quat, scl);
@@ -1872,8 +2065,7 @@ function updateCrowd(tSec) {
 
   if (!crowdParts.torso) return;
   for (var i = 0; i < CROWD_COUNT; i++) {
-    var jumpY = Math.max(0, Math.sin(tSec * crowdSpeed[i] + crowdPhase[i])) * crowdJumpH[i];
-    pos.set(crowdX[i], STAGE_FLOOR_BOTTOM_Y + jumpY, crowdZ[i]);
+    pos.set(crowdX[i], STAGE_FLOOR_BOTTOM_Y, crowdZ[i]);
     quat.setFromAxisAngle(up, crowdRotY[i]);
     scl.setScalar(crowdScale[i]);
     globalM.compose(pos, quat, scl);
@@ -2118,6 +2310,22 @@ function notifyScreenDiscovered(screenKey) {
   });
 }
 
+// Green "loaded" state + filename, applied once media actually lands on a
+// screen — buttons otherwise stay neutral so "loaded vs not" is legible at a
+// glance instead of everything looking permanently highlighted.
+function markScreenLoaded(groupKey, filename) {
+  var nameEl = document.querySelector('#screen-btns .screen-btn-name[data-key="' + groupKey + '"]');
+  if (!nameEl) return;
+  nameEl.classList.add('loaded');
+  var fileEl = nameEl.querySelector('.loaded-file');
+  if (!fileEl) {
+    fileEl = document.createElement('div');
+    fileEl.className = 'loaded-file';
+    nameEl.appendChild(fileEl);
+  }
+  fileEl.textContent = filename;
+}
+
 function addScreenVideoButton(groupKey, label, screenKeys) {
   var container = $id('screen-btns');
   if (!container) return;
@@ -2135,12 +2343,13 @@ function addScreenVideoButton(groupKey, label, screenKeys) {
 
   var nameEl = document.createElement('div');
   nameEl.className = 'screen-btn-name';
+  nameEl.setAttribute('data-key', groupKey);
   nameEl.textContent = label;
 
   var lbl = document.createElement('label');
-  lbl.className = 'btn blue';
+  lbl.className = 'btn';
   lbl.setAttribute('for', inputId);
-  lbl.textContent = '⇧ Load Media';
+  lbl.textContent = 'Load Media';
 
   var inp = document.createElement('input');
   inp.type = 'file';
@@ -2148,13 +2357,41 @@ function addScreenVideoButton(groupKey, label, screenKeys) {
   inp.accept = 'video/*,image/*';
   inp.style.display = 'none';
   inp.addEventListener('change', function (e) {
-    if (e.target.files[0]) applyMediaToScreens(e.target.files[0], screenKeys);
+    if (e.target.files[0]) { applyMediaToScreens(e.target.files[0], screenKeys); markScreenLoaded(groupKey, e.target.files[0].name); }
+  });
+
+  // MVR panel orientation is derived from each panel's transform matrix —
+  // usually correct, but venue-authored MVR files vary enough that a manual
+  // override is worth having regardless: flips this screen 180° in place.
+  var flipBtn = document.createElement('button');
+  flipBtn.className = 'screen-flip-btn';
+  flipBtn.textContent = '⟲ Flip facing';
+  flipBtn.title = 'If media shows on the wrong side of this screen';
+  flipBtn.addEventListener('click', function () {
+    screenKeys.forEach(function (k) {
+      var sc = screens[k];
+      if (sc && sc.meshes) sc.meshes.forEach(function (m) { m.rotation.y += Math.PI; });
+    });
+    status('Flipped facing: ' + label);
+  });
+
+  var libSel = document.createElement('select');
+  libSel.className = 'screen-lib-select';
+  libSel.addEventListener('change', function () {
+    var item = mediaLibrary.filter(function (m) { return m.id === libSel.value; })[0];
+    libSel.value = '';
+    if (!item) return;
+    applyMediaToScreens(item.file, screenKeys);
+    markScreenLoaded(groupKey, item.file.name);
   });
 
   group.appendChild(nameEl);
   group.appendChild(lbl);
+  group.appendChild(libSel);
+  // Flip facing is hidden for now (flipBtn is still built but not added).
   group.appendChild(inp);
   container.appendChild(group);
+  renderMediaLibrary();
 }
 
 // ── APPLY MVR ─────────────────────────────────────────────────────────────────
@@ -2219,7 +2456,6 @@ function rotateRegisteredTurretSupports() {
     var ang = supportCorrectionAngleFromScreen(key, center);
     rotateObjectAroundPointY(rec.obj, center, ang);
     turretSupportCorrectionApplied[rec.layerName] = true;
-    console.log('[v36] rotated support', rec.layerName, '→', key, 'angle', Math.round(ang * 180 / Math.PI));
   });
 }
 
@@ -2321,7 +2557,15 @@ function applyMVR(data) {
               if (!screenPanelPositions[screenKey]) screenPanelPositions[screenKey] = [];
               screenPanelPositions[screenKey].push({
                 pos: [e[12], e[13], e[14]],
-                face: [-e[2], -e[6], -e[10]]
+                // Local Z axis of the panel, expressed in world space, negated
+                // to point out of the panel's face. THREE.Matrix4.elements is
+                // column-major, so that's column 2 — indices 8/9/10 — not the
+                // mixed row [2,6,10] this used to read (a bug: for a pure-yaw
+                // panel rotation, column 2's X component is sin(theta) while
+                // the old index 2 gives -sin(theta), i.e. a left/right mirror
+                // of the true facing direction, which is exactly the "media
+                // shows on the wrong side" symptom).
+                face: [-e[8], -e[9], -e[10]]
               });
               notifyScreenDiscovered(screenKey);
             }
@@ -2346,13 +2590,82 @@ function applyMVR(data) {
   setTimeout(function() { finaliseScreenPlanes(); }, 50);
 }
 
+// LED panel GLBs are single-sided planes: the projected video only shows on the
+// side whose triangles face the viewer. The matrices in an MVR say nothing
+// reliable about which side that is, so read it from the mesh itself, and if it
+// points away from the audience (toward +Z / upstage, see AUDIENCE_POINT) flip
+// the triangle winding so the picture lands on the audience-facing side.
+var AUDIENCE_POINT = new THREE.Vector3(0, 0, -300);
+var screenMeshFaces = {};   // screen key -> [ THREE.Vector3 (audience-facing world normal), ... ]
+
+function orientPanelMeshTowardAudience(screenKey, mesh) {
+  var geo = mesh.geometry;
+  var posAttr = geo && geo.attributes && geo.attributes.position;
+  if (!posAttr) return;
+  mesh.updateWorldMatrix(true, false);
+  var m = mesh.matrixWorld;
+  var idx = geo.index;
+  var triCount = (idx ? idx.count : posAttr.count) / 3;
+  var a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  var e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nrm = new THREE.Vector3();
+  var best = new THREE.Vector3(), bestArea = -1, center = new THREE.Vector3(), cnt = 0;
+  for (var t = 0; t < triCount; t++) {
+    var i0 = idx ? idx.getX(t * 3) : t * 3, i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+    a.fromBufferAttribute(posAttr, i0).applyMatrix4(m);
+    b.fromBufferAttribute(posAttr, i1).applyMatrix4(m);
+    c.fromBufferAttribute(posAttr, i2).applyMatrix4(m);
+    center.add(a); cnt++;
+    e1.subVectors(b, a); e2.subVectors(c, a);
+    nrm.crossVectors(e1, e2);
+    var area = nrm.length();
+    if (area > bestArea) { bestArea = area; best.copy(nrm); }
+  }
+  if (bestArea <= 0) return;
+  // A mirrored matrix (det < 0) makes the renderer treat the opposite winding
+  // as front-facing, so the visible side's normal is the negative of the cross.
+  if (m.determinant() < 0) best.negate();
+  best.normalize();
+  center.divideScalar(cnt);
+  var toAudience = AUDIENCE_POINT.clone().setY(center.y).sub(center);
+  if (best.dot(toAudience) < 0) {
+    // Flip winding on a private copy of the geometry (may be shared between instances).
+    var g2 = geo.clone();
+    if (g2.index) {
+      var arr = g2.index.array;
+      for (var k = 0; k + 2 < arr.length; k += 3) { var tmp = arr[k + 1]; arr[k + 1] = arr[k + 2]; arr[k + 2] = tmp; }
+      g2.index.needsUpdate = true;
+    } else {
+      var pa = g2.attributes.position.array;
+      for (var q = 0; q + 8 < pa.length; q += 9) {
+        for (var z = 0; z < 3; z++) { var tmp2 = pa[q + 3 + z]; pa[q + 3 + z] = pa[q + 6 + z]; pa[q + 6 + z] = tmp2; }
+      }
+      g2.attributes.position.needsUpdate = true;
+    }
+    if (g2.attributes.normal) {
+      var na = g2.attributes.normal.array;
+      for (var r = 0; r < na.length; r++) na[r] = -na[r];
+      g2.attributes.normal.needsUpdate = true;
+    }
+    mesh.geometry = g2;
+    best.negate();
+  }
+  if (!screenMeshFaces[screenKey]) screenMeshFaces[screenKey] = [];
+  screenMeshFaces[screenKey].push(best.clone());
+}
+
+var finaliseDebounce = null;
+
 function applyGeoMaterial(obj, isVX, screenKey, isScreenPanel) {
   obj.traverse(function (child) {
     if (!child.isMesh) return;
     child.castShadow = true;
     child.receiveShadow = true;
     if (isVX && screenKey && isScreenPanel) {
+      orientPanelMeshTowardAudience(screenKey, child);
       registerScreenMesh(screenKey, child);
+      // Panel GLBs load asynchronously: re-fit the projection once they settle.
+      clearTimeout(finaliseDebounce);
+      finaliseDebounce = setTimeout(function () { finaliseScreenPlanes(); }, 400);
     } else {
       child.material = new THREE.MeshStandardMaterial({
         color: 0x445566, metalness: 0.4, roughness: 0.6, side: THREE.DoubleSide
@@ -2385,6 +2698,12 @@ function finaliseScreenPlanes() {
 
     var center = new THREE.Vector3((xMin+xMax)/2, (yMin+yMax)/2, (zMin+zMax)/2);
     var face = averagePanelFace(entries);
+    var meshFaces = screenMeshFaces[key];
+    if (meshFaces && meshFaces.length) {
+      var mx = 0, mz = 0;
+      meshFaces.forEach(function (v) { mx += v.x; mz += v.z; });
+      if (Math.sqrt(mx * mx + mz * mz) > 0.001) face = { x: mx, z: mz };
+    }
     var normal = new THREE.Vector3(face.x, 0, face.z).normalize();
     var vAxis = new THREE.Vector3(0, 1, 0);
     var uAxis = new THREE.Vector3().crossVectors(vAxis, normal).normalize();
@@ -2402,6 +2721,14 @@ function finaliseScreenPlanes() {
       width: Math.max(uMax-uMin + PANEL_FT, PANEL_FT),
       height: Math.max(yMax-yMin + PANEL_FT, PANEL_FT)
     };
+
+    // Already showing media (projection re-fit after panels finished loading)?
+    if (sc.videoMat && sc.videoMat.uniforms && sc.videoMat.uniforms.uAxis) {
+      var U = sc.videoMat.uniforms;
+      U.center.value.copy(sc.projection.center); U.uAxis.value.copy(sc.projection.uAxis);
+      U.vAxis.value.copy(sc.projection.vAxis);
+      U.width.value = sc.projection.width; U.height.value = sc.projection.height;
+    }
 
     turretScreenCenters[key] = center.clone();
     rotateRegisteredTurretSupports();
@@ -2443,13 +2770,87 @@ async function handleMVRFiles(files) {
       var data = await parseMVR(buf, f.name);
       if (data) {
         applyMVR(data);
-        console.log('[MVR] ' + f.name + ': ' + data.nFx + ' fx, ' + data.nGeo + ' geo, ' + data.layers.length + ' layers');
+        markMVRLoaded(f.name);
       }
     } catch (e) {
       console.error('Error loading', f.name, e);
     }
     status('');
   }
+}
+
+// ── MVR LOADED / CLEAR STATE ─────────────────────────────────────────────────
+var mvrLoaded = false;
+var mvrLoadedFiles = [];
+
+function updateStageBuildLabels() {
+  $id('btn-add-screen').textContent = mvrLoaded ? 'Load Screen Specs' : 'Load Screen Specs (No MVR available)';
+}
+
+function markMVRLoaded(filename) {
+  mvrLoaded = true;
+  mvrLoadedFiles.push(filename);
+  $id('btn-load-mvr').classList.add('loaded');
+  var info = $id('mvr-loaded-info');
+  info.style.display = '';
+  info.textContent = mvrLoadedFiles.join(', ');
+  $id('btn-clear-mvr').style.display = '';
+  updateStageBuildLabels();
+}
+
+// Surgical teardown: geoGroup also holds the permanent stage floor and any
+// manually-added approx blocks/screens, so this removes only what MVR itself
+// created (layer groups + their fixture sub-groups, MVR-derived screens),
+// never touching the base scene or the user's own manual additions.
+function clearMVR() {
+  Object.keys(layerGroups).forEach(function (name) {
+    var g = layerGroups[name];
+    if (g.parent) g.parent.remove(g);
+    g.traverse(function (o) {
+      if (o.isMesh) {
+        if (o.geometry) o.geometry.dispose();
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m) m.dispose(); });
+      }
+    });
+  });
+  layerGroups = {};
+  mvrLayers = [];
+
+  fixtureObjects.forEach(function (f) { if (f.grp.parent) f.grp.parent.remove(f.grp); });
+  fixtureObjects = [];
+
+  Object.keys(screens).forEach(function (key) {
+    if (manualScreens[key]) return; // manual screens are untouched by an MVR clear
+    var sc = screens[key];
+    (sc.meshes || []).forEach(function (m) {
+      if (m.parent) m.parent.remove(m);
+      if (m.geometry) m.geometry.dispose();
+    });
+    delete screens[key];
+    delete activeVideos[key];
+    var nameEl = document.querySelector('#screen-btns .screen-btn-name[data-key="' + key + '"]');
+    if (nameEl && nameEl.parentElement) nameEl.parentElement.remove();
+  });
+
+  screenPanelPositions = {};
+  screenMeshFaces = {};
+  glbDedup = {};
+  turretSupportObjects = [];
+  turretSupportCorrectionApplied = {};
+  turretScreenCenters = {};
+
+  mvrLoaded = false;
+  mvrLoadedFiles = [];
+  $id('btn-load-mvr').classList.remove('loaded');
+  $id('mvr-loaded-info').style.display = 'none';
+  $id('btn-clear-mvr').style.display = 'none';
+  updateStageBuildLabels();
+  rebuildLayerPanel();
+  if (!Object.keys(manualScreens).length) {
+    var emptyHint = $id('sb-visuals-empty');
+    if (emptyHint) emptyHint.style.display = '';
+  }
+  status('MVR cleared');
 }
 
 // ── MEDIA → SCREENS ───────────────────────────────────────────────────────────
@@ -2459,6 +2860,56 @@ async function handleMVRFiles(files) {
 // not frame-accurate genlock — non-uniform-length clips will drift again over
 // a long loop, same as any browser-based video wall.
 var activeVideos = {};
+
+// ── MEDIA LIBRARY (per-session) ──────────────────────────────────────────────
+// Files added here live in memory only; each screen gets a dropdown to swap any
+// of them on without re-opening the file picker.
+var mediaLibrary = [];
+var mediaLibrarySeq = 0;
+
+function addToMediaLibrary(files) {
+  Array.prototype.forEach.call(files, function (f) {
+    if (!/^(video|image)\//.test(f.type) && !/\.(mp4|mov|webm|m4v|jpg|jpeg|png|webp|gif|bmp)$/i.test(f.name)) return;
+    mediaLibrary.push({ id: 'lib-' + (++mediaLibrarySeq), file: f });
+  });
+  renderMediaLibrary();
+}
+
+function renderMediaLibrary() {
+  var list = $id('lib-list');
+  $id('lib-empty').style.display = mediaLibrary.length ? 'none' : '';
+  list.innerHTML = mediaLibrary.map(function (m) {
+    return '<div class="lib-row"><span title="' + escapeHtml(m.file.name) + '">' + escapeHtml(m.file.name) + '</span>' +
+           '<button data-id="' + m.id + '" title="Remove from library">✕</button></div>';
+  }).join('');
+  Array.prototype.forEach.call(list.querySelectorAll('button'), function (b) {
+    b.addEventListener('click', function () {
+      mediaLibrary = mediaLibrary.filter(function (m) { return m.id !== b.getAttribute('data-id'); });
+      renderMediaLibrary();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.screen-lib-select'), function (sel) {
+    sel.innerHTML = '<option value="">Select From Library</option>' + mediaLibrary.map(function (m) {
+      return '<option value="' + m.id + '">' + escapeHtml(m.file.name) + '</option>';
+    }).join('');
+    sel.style.display = mediaLibrary.length ? '' : 'none';
+  });
+}
+
+$id('input-library').addEventListener('change', function (e) {
+  addToMediaLibrary(e.target.files);
+  e.target.value = '';
+});
+(function () {
+  var box = $id('lib-drop');
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.add('drag'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.remove('drag'); });
+  });
+  box.addEventListener('drop', function (e) { if (e.dataTransfer) addToMediaLibrary(e.dataTransfer.files); });
+})();
 
 function applyMediaToScreens(file, keys) {
   var ext = file.name.split('.').pop().toLowerCase();
@@ -2476,9 +2927,32 @@ function applyMediaToScreens(file, keys) {
     var vid = document.createElement('video');
     vid.src = URL.createObjectURL(file);
     vid.loop = true; vid.muted = true; vid.playsInline = true;
+    // Codec the browser can't decode (e.g. ProRes in Chrome/Edge): convert to
+    // H.264 in-page with ffmpeg.wasm, then load the converted file instead.
+    var fallbackToConvert = function () {
+      if (vid._handled || file._converted) {
+        if (!vid._handled) status('Could not play ' + file.name + ' - unsupported codec even after conversion');
+        return;
+      }
+      vid._handled = true;
+      convertToH264(file).then(function (mp4) {
+        mp4._converted = true;
+        applyMediaToScreens(mp4, keys);
+      }, function (err) {
+        console.error('Convert failed:', err);
+        status('Could not play ' + file.name + ' - unsupported codec and the converter failed (re-encode to H.264 .mp4 instead)');
+      });
+    };
+    vid.addEventListener('error', fallbackToConvert);
     vid.addEventListener('loadeddata', function () {
+      // Container opened but the video track isn't decodable (size 0).
+      if (!vid.videoWidth) { fallbackToConvert(); return; }
       vid.play();
+      var replaced = keys.map(function (k) { return activeVideos[k]; });
       keys.forEach(function (k) { activeVideos[k] = vid; });
+      replaced.forEach(function (old) {
+        if (old && old !== vid && activeVideoList().indexOf(old) < 0) old.pause();
+      });
       var tex = new THREE.VideoTexture(vid);
       tex.minFilter = tex.magFilter = THREE.LinearFilter;
       applyTextureToKeys(tex, keys, { pixW: vid.videoWidth, pixH: vid.videoHeight, fileName: file.name });
@@ -2486,14 +2960,149 @@ function applyMediaToScreens(file, keys) {
   }
 }
 
+// ── ProRes / unsupported-codec conversion (ffmpeg.wasm, loaded on first use) ─
+// Nothing to install: the converter is fetched from a CDN the first time a
+// file needs it (about 30 MB) and the browser caches it after that. Single-
+// threaded WebAssembly, so long or 4K clips convert slowly; frames are capped
+// at 1920 wide and audio is dropped (screen video is muted anyway).
+var ffmpegPromise = null;
+var convertCache = new WeakMap();   // original File -> Promise<File>
+
+function loadExternalScript(src) {
+  return new Promise(function (res, rej) {
+    var el = document.createElement('script');
+    el.src = src; el.onload = res; el.onerror = function () { rej(new Error('Could not load ' + src)); };
+    document.head.appendChild(el);
+  });
+}
+
+// jsDelivr first (compressed, much faster than unpkg), unpkg as fallback.
+// Only the single-threaded ffmpeg core is used, run in our OWN classic Web
+// Worker: ffmpeg.wasm's stock wrapper starts a module worker from a blob URL,
+// which browsers silently refuse on a page opened from disk (file://).
+var FFMPEG_CORE_CDNS = [
+  'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd/',
+  'https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/'
+];
+
+var FFMPEG_WORKER_SRC = [
+  'var core;',
+  'self.onmessage = async function (e) {',
+  '  var m = e.data;',
+  '  try {',
+  '    if (m.type === "init") {',
+  '      core = await createFFmpegCore({ wasmBinary: m.wasm });',
+  '      core.setProgress(function (d) { self.postMessage({ type: "progress", data: d }); });',
+  '      if (core.setTimeout) core.setTimeout(-1);',
+  '      self.postMessage({ type: "ready" });',
+  '    } else if (m.type === "run") {',
+  '      core.FS.writeFile("in", new Uint8Array(m.data));',
+  '      core.exec.apply(core, m.args);',
+  '      var ret = core.ret; core.reset();',
+  '      if (ret !== 0) throw new Error("ffmpeg exited with code " + ret);',
+  '      var out = core.FS.readFile("out.mp4");',
+  '      try { core.FS.unlink("in"); core.FS.unlink("out.mp4"); } catch (x) {}',
+  '      self.postMessage({ type: "done", data: out.buffer }, [out.buffer]);',
+  '    }',
+  '  } catch (err) { self.postMessage({ type: "error", message: String(err && err.message || err) }); }',
+  '};'
+].join('\n');
+
+async function loadFFmpegFrom(base) {
+  var t0 = performance.now(), got = {};
+  var report = function () {
+    var mb = Object.keys(got).reduce(function (a, k) { return a + got[k]; }, 0) / 1048576;
+    status('Downloading video converter (first use only)... ' + mb.toFixed(1) + ' MB');
+  };
+  // A blob worker on a file:// page has an opaque origin, so it cannot
+  // importScripts() another blob URL or fetch one. The core script is therefore
+  // pasted into the worker's own source and the wasm is handed over as bytes.
+  var fetchBytes = async function (url) {
+    var r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + url);
+    var reader = r.body.getReader(), chunks = [], len = 0;
+    got[url] = 0;
+    for (;;) {
+      var d = await reader.read();
+      if (d.done) break;
+      chunks.push(d.value); len += d.value.length; got[url] = len; report();
+    }
+    var out = new Uint8Array(len), off = 0;
+    chunks.forEach(function (ch) { out.set(ch, off); off += ch.length; });
+    return out;
+  };
+  var parts = await Promise.all([fetchBytes(base + 'ffmpeg-core.js'), fetchBytes(base + 'ffmpeg-core.wasm')]);
+  status('Starting video converter...');
+  var workerSrc = new Blob([parts[0], ';\n', FFMPEG_WORKER_SRC], { type: 'text/javascript' });
+  var worker = new Worker(URL.createObjectURL(workerSrc));
+  await new Promise(function (res, rej) {
+    var timer = setTimeout(function () { rej(new Error('converter start timed out')); }, 90000);
+    worker.onerror = function (e) { clearTimeout(timer); rej(new Error(e.message || 'converter worker failed to start')); };
+    worker.onmessage = function (e) {
+      if (e.data.type === 'ready') { clearTimeout(timer); res(); }
+      else if (e.data.type === 'error') { clearTimeout(timer); rej(new Error(e.data.message)); }
+    };
+    worker.postMessage({ type: 'init', wasm: parts[1].buffer }, [parts[1].buffer]);
+  });
+  console.log('ffmpeg core ready in ' + Math.round(performance.now() - t0) + ' ms');
+  return worker;
+}
+
+function getFFmpeg() {
+  if (!ffmpegPromise) {
+    ffmpegPromise = (async function () {
+      status('Downloading video converter (first use only)...');
+      var lastErr;
+      for (var i = 0; i < FFMPEG_CORE_CDNS.length; i++) {
+        try { return await loadFFmpegFrom(FFMPEG_CORE_CDNS[i]); }
+        catch (err) { lastErr = err; console.warn('Converter setup failed via CDN ' + i, err); }
+      }
+      throw lastErr;
+    })();
+    ffmpegPromise.catch(function () { ffmpegPromise = null; });
+  }
+  return ffmpegPromise;
+}
+
+// One conversion at a time (the worker holds a single ffmpeg instance).
+var convertQueue = Promise.resolve();
+
+function convertToH264(file) {
+  if (convertCache.has(file)) return convertCache.get(file);
+  var job = convertQueue.then(async function () {
+    var worker = await getFFmpeg();
+    var bytes = await file.arrayBuffer();
+    status('Converting ' + file.name + ' to H.264... 0%');
+    var args = ['-i', 'in', '-an', '-vf', 'scale=min(1920\\,iw):-2', '-c:v', 'libx264',
+                '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', 'out.mp4'];
+    var data = await new Promise(function (res, rej) {
+      worker.onerror = function (e) { rej(new Error(e.message || 'converter crashed')); };
+      worker.onmessage = function (e) {
+        var m = e.data;
+        if (m.type === 'progress') {
+          status('Converting ' + file.name + ' to H.264... ' + Math.round(Math.max(0, Math.min(1, m.data.progress)) * 100) + '%');
+        } else if (m.type === 'done') res(m.data);
+        else if (m.type === 'error') rej(new Error(m.message));
+      };
+      worker.postMessage({ type: 'run', data: bytes, args: args }, [bytes]);
+    });
+    status('Converted ' + file.name);
+    return new File([data], file.name.replace(/\.[^.]+$/, '') + '_h264.mp4', { type: 'video/mp4' });
+  });
+  convertQueue = job.catch(function () {});
+  convertCache.set(file, job);
+  job.catch(function () { convertCache.delete(file); });
+  return job;
+}
+
 // "Contain" fit: scale the media uniformly so the whole frame is visible,
 // undistorted, letterboxed/pillarboxed with black bars if the aspect ratios
 // don't match. Chosen over stretching (which silently distorts content) or
 // tiling (which is never what you want for a single frame of video) — a
 // mismatch should be obvious to the operator, not hidden.
-function makeContainFitMaterial(tex, mediaAspect, screenAspect) {
+function makeContainFitMaterial(tex, mediaAspect, screenAspect, blendPct) {
   return new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex }, mediaAspect: { value: mediaAspect }, screenAspect: { value: screenAspect } },
+    uniforms: { map: { value: tex }, mediaAspect: { value: mediaAspect }, screenAspect: { value: screenAspect }, blend: { value: Math.max(0, Math.min(0.4, (blendPct || 0) / 100)) } },
     side: THREE.FrontSide,
     vertexShader: [
       'varying vec2 vUv;',
@@ -2506,6 +3115,7 @@ function makeContainFitMaterial(tex, mediaAspect, screenAspect) {
       'uniform sampler2D map;',
       'uniform float mediaAspect;',
       'uniform float screenAspect;',
+      'uniform float blend;',
       'varying vec2 vUv;',
       'void main() {',
       '  float k = min(screenAspect / mediaAspect, 1.0);',
@@ -2515,7 +3125,15 @@ function makeContainFitMaterial(tex, mediaAspect, screenAspect) {
       '  if (mUv.x < 0.0 || mUv.x > 1.0 || mUv.y < 0.0 || mUv.y > 1.0) {',
       '    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);',
       '  } else {',
-      '    gl_FragColor = texture2D(map, mUv);',
+      // Edge-blend PREVIEW: feathers this screen's own physical edges toward
+      // black, the way an operator would see a projector's overlap zone fall
+      // off — a stand-in for what a neighboring tiled screen would fill back
+      // in once panels physically overlap. Purely visual/previz, not an
+      // actual multi-screen additive blend.
+      '    float ex = blend > 0.0 ? smoothstep(0.0, blend, vUv.x) * smoothstep(0.0, blend, 1.0 - vUv.x) : 1.0;',
+      '    float ey = blend > 0.0 ? smoothstep(0.0, blend, vUv.y) * smoothstep(0.0, blend, 1.0 - vUv.y) : 1.0;',
+      '    vec4 texColor = texture2D(map, mUv);',
+      '    gl_FragColor = vec4(texColor.rgb * ex * ey, texColor.a);',
       '  }',
       '}'
     ].join('\n')
@@ -2530,9 +3148,14 @@ function applyTextureToKeys(tex, keys, media) {
     var manual = manualScreens[k];
     if (sc.projection) {
       mat = makeProjectedScreenMaterial(tex, sc.projection);
-    } else if (media && manual) {
-      mat = makeContainFitMaterial(tex, media.pixW / media.pixH, manual.opts.width / manual.opts.dim2);
+    } else if (media && manual && manual.opts.orientation !== 'curved') {
+      mat = makeContainFitMaterial(tex, media.pixW / media.pixH, manual.opts.width / manual.opts.dim2, manual.opts.blend);
     } else {
+      // Curved walls (and anything with unknown aspect) get the media mapped
+      // straight across the surface's own UVs — for a cylinder segment that's
+      // already "wrapped around the curve," which is how wrap-wall content is
+      // authored in the first place, so contain-fit's flat-plane letterboxing
+      // math doesn't apply.
       // Fallback while MVR panel projection is still being built, or aspect is unknown.
       mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide });
     }
@@ -2598,12 +3221,16 @@ function escapeHtml(s) {
 }
 
 function renderLabelHTML(key, opts, media) {
+  var curved = opts.orientation === 'curved';
   var physAspect = opts.width / opts.dim2;
   var html = '<div class="sl-name">' + escapeHtml(opts.label) + '</div>' +
-    '<div class="sl-size">' + opts.width.toFixed(2) + ' x ' + opts.dim2.toFixed(2) + ' ft  (' + physAspect.toFixed(2) + ':1)</div>';
+    '<div class="sl-size">' + opts.width.toFixed(2) + ' x ' + opts.dim2.toFixed(2) + ' ft' +
+    (curved ? ' arc, ' + opts.sweep + '&deg; sweep' : '  (' + physAspect.toFixed(2) + ':1)') + '</div>';
   if (media) {
     var pxAspect = media.pixW / media.pixH;
-    var mismatch = Math.abs(pxAspect - physAspect) / physAspect > 0.02;
+    // Contain-fit's letterboxing math doesn't apply to a wrapped cylinder
+    // surface, so a mismatch reading there would be noise, not a real problem.
+    var mismatch = !curved && Math.abs(pxAspect - physAspect) / physAspect > 0.02;
     html += '<div class="sl-media ' + (mismatch ? 'mismatch' : 'ok') + '">' +
       media.pixW + ' x ' + media.pixH + ' px  (' + pxAspect.toFixed(2) + ':1)' + (mismatch ? '  MISMATCH' : '') + '</div>' +
       '<div class="sl-file">' + escapeHtml(media.fileName) + '</div>';
@@ -2613,7 +3240,7 @@ function renderLabelHTML(key, opts, media) {
   // A native <label for=...> pointing at the same hidden file input the LED
   // Visuals panel uses — clicking it opens the identical file picker and runs
   // the identical applyMediaToScreens() handler, no separate wiring needed.
-  html += '<label class="sl-load-btn" for="input-screen-' + key + '">⇧ Load Media</label>';
+  html += '<label class="sl-load-btn" for="input-screen-' + key + '">Load Media</label>';
   return html;
 }
 
@@ -2676,29 +3303,67 @@ function updateScreenLabelPositions() {
   });
 }
 
+// Rotation in degrees (X,Y,Z; applied Y-X-Z like a yaw/pitch/roll rig) on top of
+// the base pose "flat plane facing -Z (downstage)". So 0,0,0 = vertical wall
+// facing the audience, and X=90 lays it flat facing up (a Horizontal screen).
+// Texture-top ends up upstage on the flat screen, same as before.
+function screenQuat(rxDeg, ryDeg, rzDeg) {
+  var d = Math.PI / 180;
+  var q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rxDeg * d, ryDeg * d, rzDeg * d, 'YXZ'));
+  return q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+}
+function screenRot(opts) {
+  return { x: opts.rx != null ? opts.rx : (opts.orientation === 'horizontal' ? 90 : 0), y: opts.yaw || 0, z: opts.rz || 0 };
+}
+
 function addManualScreen(opts) {
   var key = 'manual-' + (++manualScreenSeq);
-  var geo = new THREE.PlaneGeometry(opts.width, opts.dim2);
-  var mesh = new THREE.Mesh(geo, makeScreenDarkMat(opts.width / opts.dim2));
+  var yawRad = (opts.yaw || 0) * Math.PI / 180;
+  var geo, mesh;
+
+  if (opts.orientation === 'curved') {
+    // A fanned/wrapped video wall (several flat LED panels stepped around a
+    // curve) modeled as ONE surface — the previz-relevant unit is "the total
+    // screen that shows a single visual," not each physical panel. width is
+    // the arc length "straightened out," so radius = width / sweep(rad) keeps
+    // that arc length exact regardless of how tight the curve is.
+    var sweepRad = Math.max(1, opts.sweep || 1) * Math.PI / 180;
+    var radius = opts.width / sweepRad;
+    var radialSegments = Math.max(8, Math.min(64, Math.ceil((opts.sweep || 1) / 6)));
+    // thetaStart centers the arc on theta=PI, where a cylinder's outward
+    // (front-facing) normal points -Z — the same "faces downstage by default"
+    // convention flat vertical screens use, so yaw behaves identically.
+    geo = new THREE.CylinderGeometry(radius, radius, opts.dim2, radialSegments, 1, true, Math.PI - sweepRad / 2, sweepRad);
+    mesh = new THREE.Mesh(geo, makeScreenDarkMat(opts.width / opts.dim2));
+    mesh.name = 'manual_screen_' + key;
+    mesh.rotation.y = yawRad;
+    mesh.position.set(opts.x, opts.y + opts.dim2 / 2, opts.z);
+    screensGroup.add(mesh);
+    addScreenBackfill(mesh);
+
+    var scCurved = ensureScreenRecord(key);
+    scCurved.meshes.push(mesh);
+    addScreenVideoButton(key, opts.label, [key]);
+
+    var labelElCurved = makeScreenLabelEl(key, opts);
+    var labelAnchorCurved = computeLabelAnchor(opts);
+
+    manualScreens[key] = { mesh: mesh, label: opts.label, opts: opts, labelEl: labelElCurved, labelAnchor: labelAnchorCurved, media: null };
+    renderManualScreenList();
+    return key;
+  }
+
+  geo = new THREE.PlaneGeometry(opts.width, opts.dim2);
+  mesh = new THREE.Mesh(geo, makeScreenDarkMat(opts.width / opts.dim2));
   mesh.name = 'manual_screen_' + key;
 
-  var yawRad = (opts.yaw || 0) * Math.PI / 180;
+  var rot = screenRot(opts);
+  mesh.quaternion.copy(screenQuat(rot.x, rot.y, rot.z));
   if (opts.orientation === 'horizontal') {
-    // Lie flat, normal up (+Y). PlaneGeometry's default UV has v=0 at local -Y;
-    // a bare -90 tilt about X maps local +Y (v=1, texture "top") to world -Z, which
-    // reads upside-down/mirrored once media is applied. A 180 flip about local Z
-    // BEFORE tilting corrects both axes, then tilt lays it flat, then yaw spins it
-    // in place around world-up.
-    var qFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
-    var qTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
-    var qYaw  = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawRad);
-    mesh.quaternion.copy(qYaw.multiply(qTilt).multiply(qFlip));
     // +0.03ft lift off the ground plane — coplanar floor screens z-fight with
     // the static gnd mesh at grazing angles/distance otherwise.
     mesh.position.set(opts.x, opts.y + 0.03, opts.z);
   } else {
-    // Stand vertical, default facing -Z (downstage, toward the audience).
-    mesh.rotation.y = Math.PI + yawRad;
     mesh.position.set(opts.x, opts.y + opts.dim2 / 2, opts.z);
   }
 
@@ -2739,7 +3404,7 @@ function populateAttachSelect() {
   if (!sel) return;
   var cur = sel.value;
   var keys = Object.keys(manualScreens);
-  sel.innerHTML = '<option value="none">None — use Pos X/Y/Z below</option>' +
+  sel.innerHTML = '<option value="none">None — use Position below</option>' +
     keys.map(function (k) {
       return '<option value="' + k + '">Flush to "' + manualScreens[k].label + '" (' + manualScreens[k].opts.orientation + ')</option>';
     }).join('');
@@ -2768,7 +3433,7 @@ function removeManualScreen(key) {
 function updateSyncButtonVisibility() {
   var widget = $id('tl-widget');
   if (!widget) return;
-  var show = Object.keys(manualScreens).length > 0 || !!cueData;
+  var show = Object.keys(manualScreens).length > 0 || !!cueData || !!masterAudio;
   widget.style.display = show ? 'flex' : 'none';
   if (show) renderMasterTimelineUI();
 }
@@ -2787,7 +3452,7 @@ function renderManualScreenList() {
     if (!keys.length) {
       list.innerHTML = '';
     } else {
-      list.innerHTML = '<div style="font-size:8px;letter-spacing:.15em;color:#555;margin:12px 0 6px">ADDED SCREENS</div>' +
+      list.innerHTML = '<div style="font-size:9px;letter-spacing:.12em;color:var(--ink-3);margin:12px 0 6px;text-transform:uppercase">Added Screens</div>' +
         keys.map(function (k) {
           return '<div class="screen-row"><span>' + manualScreens[k].label + '</span>' +
                  '<button data-key="' + k + '" class="sf-remove">remove</button></div>';
@@ -2849,7 +3514,7 @@ function decodeConfigFromURL(str) {
 
 function buildShareURL() {
   var cfg = encodeConfigForURL(serializeScreenConfig());
-  return location.origin + location.pathname + '#cfg=' + cfg;
+  return location.href.split('#')[0] + '#cfg=' + cfg;
 }
 
 $id('btn-share-link').addEventListener('click', function () {
@@ -2886,61 +3551,142 @@ $id('input-import-config').addEventListener('change', function (e) {
 });
 
 // Auto-load a config carried in the URL hash (from "Copy Share Link").
-(function loadConfigFromHash() {
+// Also re-runs on hashchange: pasting a share link into a tab that already has
+// this page open only changes the hash, which does not reload the page.
+function loadConfigFromHash() {
   var m = /(?:^|[#&])cfg=([^&]+)/.exec(location.hash);
   if (!m) return;
   try { applyScreenConfig(decodeConfigFromURL(m[1])); }
   catch (err) { status('Could not read the shared config in this link'); }
-})();
+}
+loadConfigFromHash();
+window.addEventListener('hashchange', loadConfigFromHash);
 
 $id('btn-add-screen').addEventListener('click', function () {
   populateAttachSelect();
+  var sfTop = $id('btn-load-mvr').parentNode.getBoundingClientRect().top;
+  $id('screenform-overlay').style.paddingTop = sfTop + 'px';
+  $id('screenform-overlay').firstElementChild.style.maxHeight = (innerHeight - sfTop - 16) + 'px';
   $id('screenform-overlay').style.display = 'flex';
+  sfRefresh();
 });
+document.addEventListener('pointerdown', function (e) {
+  var ov = $id('screenform-overlay');
+  if (ov.style.display !== 'flex') return;
+  if (ov.firstElementChild.contains(e.target) || $id('btn-add-screen').contains(e.target)) return;
+  ov.style.display = 'none';
+  sfRemovePreview();
+}, true);
 $id('sf-close').addEventListener('click', function () {
   $id('screenform-overlay').style.display = 'none';
+  sfRemovePreview();
 });
-$id('screenform-overlay').addEventListener('click', function (e) {
-  if (e.target === $id('screenform-overlay')) $id('screenform-overlay').style.display = 'none';
+// ── ADD-SCREEN FORM: units, aspect readout, live preview ────────────────────
+var sfPreview = null;
+function sfReadSize() {
+  var w = parseFloat($id('sf-width').value), h = parseFloat($id('sf-dim2').value);
+  if (!(w > 0) || !(h > 0)) return null;
+  var real = $id('sf-realunits').checked;
+  var pitch = parseFloat($id('sf-pitch').value);
+  var ftPerPx = (pitch > 0 ? pitch : 8.8) / 304.8;
+  return { aspect: w / h, wFt: real ? w : w * ftPerPx, hFt: real ? h : h * ftPerPx };
+}
+function sfReadPos(orientation, size) {
+  var pos = { x: parseFloat($id('sf-x').value) || 0, y: parseFloat($id('sf-y').value) || 0, z: parseFloat($id('sf-z').value) || 0 };
+  var attachKey = $id('sf-attach') ? $id('sf-attach').value : 'none';
+  if (attachKey !== 'none' && size) {
+    var computed = computeAttachPosition(orientation, size.hFt, attachKey);
+    if (computed) return { pos: computed, attached: true };
+  }
+  return { pos: pos, attached: false };
+}
+function sfReadRot() {
+  return { x: parseFloat($id('sf-rx').value) || 0, y: parseFloat($id('sf-ry').value) || 0, z: parseFloat($id('sf-rz').value) || 0 };
+}
+function sfRemovePreview() {
+  if (!sfPreview) return;
+  screensGroup.remove(sfPreview);
+  sfPreview.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+  sfPreview = null;
+}
+function sfGcd(a, b) { return b ? sfGcd(b, a % b) : a; }
+function sfRefresh() {
+  var real = $id('sf-realunits').checked;
+  var orientation = $id('sf-orient').value;
+  var u = real ? '(ft)' : '(px)';
+  $id('sf-width-label').textContent = 'Width ' + u;
+  $id('sf-dim2-label').textContent = (orientation === 'horizontal' ? 'Depth ' : 'Height ') + u;
+  $id('sf-pitch-field').style.display = real ? 'none' : '';
+  var size = sfReadSize();
+  var html = 'Aspect ratio: &mdash;';
+  if (size) {
+    var w = parseFloat($id('sf-width').value), h = parseFloat($id('sf-dim2').value);
+    var ratio = '';
+    if (Math.round(w) === w && Math.round(h) === h) { var d = sfGcd(w, h); ratio = ' (' + (w / d) + ':' + (h / d) + ')'; }
+    html = 'Aspect ratio: <strong>' + size.aspect.toFixed(3) + ':1</strong>' + ratio +
+      ' &nbsp; ' + size.wFt.toFixed(2) + ' x ' + size.hFt.toFixed(2) + ' ft';
+  }
+  $id('sf-aspect').innerHTML = html;
+
+  sfRemovePreview();
+  if (!size || $id('screenform-overlay').style.display !== 'flex') return;
+  var p = sfReadPos(orientation, size).pos;
+  var mat = new THREE.MeshBasicMaterial({ color: 0x33aaff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+  var mesh = new THREE.Mesh(new THREE.PlaneGeometry(size.wFt, size.hFt), mat);
+  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: 0x66ccff })));
+  var rot = sfReadRot();
+  mesh.quaternion.copy(screenQuat(rot.x, rot.y, rot.z));
+  if (orientation === 'horizontal') mesh.position.set(p.x, p.y + 0.03, p.z);
+  else mesh.position.set(p.x, p.y + size.hFt / 2, p.z);
+  mesh.name = 'screen_form_preview';
+  screensGroup.add(mesh);
+  sfPreview = mesh;
+}
+$id('sf-orient').addEventListener('change', function () {
+  $id('sf-rx').value = $id('sf-orient').value === 'horizontal' ? 90 : 0;
 });
-$id('sf-orient').addEventListener('change', function (e) {
-  $id('sf-dim2-label').textContent = e.target.value === 'horizontal' ? 'Depth (ft)' : 'Height (ft)';
+$id('sf-rx').addEventListener('input', function () {
+  var v = parseFloat($id('sf-rx').value);
+  if (v === 90) $id('sf-orient').value = 'horizontal';
+  else if (v === 0) $id('sf-orient').value = 'vertical';
+});
+['sf-orient', 'sf-realunits', 'sf-width', 'sf-dim2', 'sf-pitch', 'sf-x', 'sf-y', 'sf-z', 'sf-rx', 'sf-ry', 'sf-rz', 'sf-attach'].forEach(function (id) {
+  $id(id).addEventListener('input', sfRefresh);
+  $id(id).addEventListener('change', sfRefresh);
 });
 $id('sf-add').addEventListener('click', function () {
-  var width = parseFloat($id('sf-width').value);
-  var dim2  = parseFloat($id('sf-dim2').value);
-  if (!width || !dim2) { status('Enter width and height/depth first'); return; }
+  var size = sfReadSize();
+  if (!size) { status('Enter width and height/depth first'); return; }
   var label = $id('sf-label').value.trim() || 'Screen';
   var orientation = $id('sf-orient').value;
 
-  var pos = { x: parseFloat($id('sf-x').value) || 0, y: parseFloat($id('sf-y').value) || 0, z: parseFloat($id('sf-z').value) || 0 };
-  var attachKey = $id('sf-attach') ? $id('sf-attach').value : 'none';
-  if (attachKey !== 'none') {
-    var computed = computeAttachPosition(orientation, dim2, attachKey);
-    if (computed) {
-      pos = computed;
-      $id('sf-x').value = pos.x.toFixed(3);
-      $id('sf-y').value = pos.y.toFixed(3);
-      $id('sf-z').value = pos.z.toFixed(3);
-    } else {
-      status('Attach only works between one vertical and one horizontal screen — using manual Pos X/Y/Z instead');
-    }
+  var r = sfReadPos(orientation, size), pos = r.pos;
+  if (r.attached) {
+    $id('sf-x').value = pos.x.toFixed(3);
+    $id('sf-y').value = pos.y.toFixed(3);
+    $id('sf-z').value = pos.z.toFixed(3);
+  } else if ($id('sf-attach').value !== 'none') {
+    status('Attach only works between one vertical and one horizontal screen — using manual Position X/Y/Z instead');
   }
 
+  sfRemovePreview();
   addManualScreen({
     label: label,
-    width: width,
-    dim2: dim2,
+    width: size.wFt,
+    dim2: size.hFt,
     orientation: orientation,
+    sweep: 0,
     x: pos.x,
     y: pos.y,
     z: pos.z,
-    yaw: parseFloat($id('sf-yaw').value) || 0
+    rx: sfReadRot().x,
+    yaw: sfReadRot().y,
+    rz: sfReadRot().z,
+    blend: 0
   });
   status('Added screen: ' + label);
   $id('sf-label').value = 'Screen';
-  $id('sf-width').value = '';
-  $id('sf-dim2').value = '';
+  sfRefresh();
 });
 
 // ── SIDEBAR COLLAPSE ─────────────────────────────────────────────────────────
@@ -2949,22 +3695,47 @@ $id('sidebar-toggle').addEventListener('click', function () {
   this.classList.toggle('collapsed', collapsed);
   this.textContent = collapsed ? '▶' : '◀';
   this.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  $id('theme-toggle').style.left = collapsed ? '40px' : '320px';
+});
+
+// ── LIGHT / DARK THEME ───────────────────────────────────────────────────────
+// Every 2D UI color is a CSS variable keyed off html[data-theme] (see the
+// THEME TOKENS block at the top of <style>), so this is the only JS needed to
+// repaint the whole app. The WebGL viewport's own scene background/fog is
+// deliberately left alone (see that CSS comment).
+$id('theme-toggle').addEventListener('click', function () {
+  var root = document.documentElement;
+  var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  root.setAttribute('data-theme', next);
+  this.textContent = next === 'dark' ? '☾' : '☀';
 });
 
 // ── MVR UI ────────────────────────────────────────────────────────────────────
 $id('btn-load-mvr').addEventListener('click', function () { $id('dropzone').classList.add('open'); });
 $id('btn-close-dz').addEventListener('click', function () { $id('dropzone').classList.remove('open'); });
-$id('btn-layers').addEventListener('click', function () {
+$id('btn-clear-mvr').addEventListener('click', clearMVR);
+$id('btn-visibility').addEventListener('click', function () {
   var p = $id('layers-panel');
-  p.style.display = p.style.display === 'none' ? 'block' : 'none';
+  var open = p.style.display === 'block';
+  p.style.display = open ? 'none' : 'block';
+  this.classList.toggle('on', !open);
 });
 $id('input-mvr').addEventListener('change', function (e) {
   if (e.target.files.length) handleMVRFiles(e.target.files);
 });
-renderer.domElement.addEventListener('dragover', function (e) { e.preventDefault(); $id('dropzone').classList.add('open'); });
-$id('dropzone').addEventListener('dragover', function (e) { e.preventDefault(); });
-$id('dropzone').addEventListener('drop', function (e) {
+// Drops only count inside a dedicated target: the Media Library box (video /
+// image) or the Load MVR box (opened with the Load MVR button). Anywhere else
+// a dropped file is ignored instead of the browser opening it.
+window.addEventListener('dragover', function (e) { e.preventDefault(); });
+window.addEventListener('drop', function (e) { e.preventDefault(); });
+var mvrDropBox = $id('dropzone').querySelector('.dz-box');
+['dragenter', 'dragover'].forEach(function (ev) {
+  mvrDropBox.addEventListener(ev, function (e) { e.preventDefault(); mvrDropBox.classList.add('drag'); });
+});
+mvrDropBox.addEventListener('dragleave', function () { mvrDropBox.classList.remove('drag'); });
+mvrDropBox.addEventListener('drop', function (e) {
   e.preventDefault();
+  mvrDropBox.classList.remove('drag');
   var files = Array.from(e.dataTransfer.files).filter(function (f) { return /\.(mvr|zip)$/i.test(f.name); });
   if (files.length) handleMVRFiles(files);
 });
@@ -2992,8 +3763,6 @@ function rebuildLayerPanel() {
     });
     list.appendChild(row);
   });
-  $id('layers-panel').style.display = mvrLayers.length ? 'block' : 'none';
-  $id('btn-layers').style.display   = mvrLayers.length ? 'inline-block' : 'none';
 }
 
 // ── CUE SYSTEM ────────────────────────────────────────────────────────────────
@@ -3034,7 +3803,7 @@ function buildCuePanel() {
       '<div class="cnum">' + (cue.cue || i+1) + '</div>' +
       '<div class="cname">' + (cue.name || 'Cue '+(i+1)) + '</div>' +
       cueSwatches(cue) +
-      '<div class="ctime">' + (cue.time || '') + '</div>';
+      '<div class="ctime">' + (cue.time ? formatTimecode(parseTime(cue.time)) : '') + '</div>';
     row.addEventListener('click', function () {
       var t = parseTime(cue.time);
       cueState.elapsed = t;
@@ -3057,7 +3826,29 @@ $id('input-cue').addEventListener('change', async function (e) {
     updateSyncButtonVisibility();
     renderTimelineLightingTicks();
     autoGenerateFixturesForCueTypes(cueData);
+    $id('lbl-cue').classList.add('loaded');
+    $id('lbl-cue').textContent = 'Lighting Loaded';
+    var info = $id('lighting-loaded-info');
+    info.style.display = '';
+    info.textContent = e.target.files[0].name;
+    $id('btn-clear-lighting').style.display = '';
   } catch (err) { console.error('Cue JSON error:', err); }
+});
+
+$id('btn-clear-lighting').addEventListener('click', function () {
+  cueData = null;
+  lastCueIdx = -1;
+  $id('cue-panel').style.display = 'none';
+  $id('btn-cues').style.display = 'none';
+  $id('lbl-cue').classList.remove('loaded');
+  $id('lbl-cue').textContent = 'Load Lighting';
+  $id('lighting-loaded-info').style.display = 'none';
+  $id('btn-clear-lighting').style.display = 'none';
+  $id('input-cue').value = '';
+  cueState.playing = false; cueState.elapsed = 0;
+  updateSyncButtonVisibility();
+  renderTimelineLightingTicks();
+  status('Lighting cleared');
 });
 
 $id('btn-cues').addEventListener('click', function () {
@@ -3065,12 +3856,51 @@ $id('btn-cues').addEventListener('click', function () {
   p.style.display = p.style.display === 'none' ? 'block' : 'none';
 });
 
-// ── MASTER TIMELINE ───────────────────────────────────────────────────────────
-// Single transport driving every active screen's video AND the lighting cue
-// timeline together, scrubbable to any point. cueState/parseTime/totalCueTime
-// are the same cue-engine state the old cue panel already used — cues already
-// carry absolute timecodes ("time": "0:02"), so seeking is just "recompute
-// which cue applies at t," no separate data model needed.
+// ── AUDIO TRACK ───────────────────────────────────────────────────────────────
+// One optional backing-audio file, played by the same master transport as
+// screen video and lighting cues. Unlike screen video (looping, muted, keyed
+// per-screen), this is a single un-muted track with audible sound, so it
+// doesn't loop by default — it just plays through at whatever point the
+// master transport is currently at.
+var masterAudio = null;
+
+function loadMasterAudio(file) {
+  if (masterAudio) { masterAudio.pause(); URL.revokeObjectURL(masterAudio.src); }
+  var audio = new Audio();
+  audio.src = URL.createObjectURL(file);
+  audio.loop = false;
+  audio.addEventListener('loadedmetadata', function () {
+    masterAudio = audio;
+    $id('lbl-audio').classList.add('loaded');
+    $id('lbl-audio').textContent = 'Audio Loaded';
+    $id('sb-audio-name').style.display = '';
+    $id('sb-audio-name').textContent = file.name;
+    $id('btn-remove-audio').style.display = '';
+    updateSyncButtonVisibility();
+    renderTimelineLanes();
+    status('Loaded audio track: ' + file.name);
+  });
+}
+
+function removeMasterAudio() {
+  if (masterAudio) { masterAudio.pause(); URL.revokeObjectURL(masterAudio.src); masterAudio = null; }
+  $id('lbl-audio').classList.remove('loaded');
+  $id('lbl-audio').textContent = 'Load Audio Track';
+  $id('sb-audio-name').style.display = 'none';
+  $id('btn-remove-audio').style.display = 'none';
+  $id('input-audio').value = '';
+  updateSyncButtonVisibility();
+  renderTimelineLanes();
+}
+
+$id('input-audio').addEventListener('change', function (e) {
+  if (e.target.files[0]) loadMasterAudio(e.target.files[0]);
+});
+$id('btn-remove-audio').addEventListener('click', removeMasterAudio);
+
+// ── TIMELINE: one independent track per screen, lighting and audio ───────────
+// Each lane has its own restart / play-pause / scrub bar / timecode. Tracks do
+// not drive each other. cueState is the LIGHTING clock only.
 function activeVideoList() {
   var seen = [], out = [];
   Object.keys(activeVideos).forEach(function (k) {
@@ -3080,126 +3910,153 @@ function activeVideoList() {
   return out;
 }
 
-function masterDuration() {
-  var d = cueData ? totalCueTime : 0;
-  activeVideoList().forEach(function (v) {
-    if (v.duration && isFinite(v.duration)) d = Math.max(d, v.duration);
-  });
-  return Math.max(d, 10);
+function lightingSeekApply(t) {
+  if (!cueData) return;
+  var cues = cueData.cues, idx = -1;
+  for (var i = cues.length - 1; i >= 0; i--) { if (parseTime(cues[i].time) <= t) { idx = i; break; } }
+  if (idx >= 0) { fireCue(idx); highlightCue(idx); lastCueIdx = idx; }
 }
 
-function setMasterPlaying(playing) {
-  if (playing) {
-    cueState.startWall = performance.now() / 1000 - cueState.elapsed;
-    activeVideoList().forEach(function (v) { try { v.play(); } catch (e) {} });
-  } else {
-    cueState.elapsed = performance.now() / 1000 - cueState.startWall;
-    activeVideoList().forEach(function (v) { v.pause(); });
+// Uniform accessor for a lane id: 'light', 'audio' or 'screen:<key>'.
+function trackOf(id) {
+  var now = function () { return performance.now() / 1000; };
+  var mediaTrack = function (m) {
+    if (!m) return null;
+    var ok = function () { return m.duration && isFinite(m.duration) && m.duration > 0; };
+    return {
+      duration: function () { return ok() ? m.duration : 0; },
+      time: function () { return m.currentTime || 0; },
+      playing: function () { return !m.paused; },
+      play: function () { try { var p = m.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} },
+      pause: function () { m.pause(); },
+      seek: function (t) { if (ok()) { try { m.currentTime = Math.max(0, Math.min(m.duration, t)); } catch (e) {} } }
+    };
+  };
+  if (id === 'light') {
+    if (!cueData) return null;
+    return {
+      duration: function () { return totalCueTime || 0; },
+      time: function () { return cueState.elapsed; },
+      playing: function () { return cueState.playing; },
+      play: function () {
+        if (cueState.elapsed >= (totalCueTime || 0)) cueState.elapsed = 0;
+        cueState.startWall = now() - cueState.elapsed; cueState.playing = true;
+      },
+      pause: function () { cueState.elapsed = now() - cueState.startWall; cueState.playing = false; },
+      seek: function (t) {
+        t = Math.max(0, Math.min(totalCueTime || 0, t));
+        cueState.elapsed = t;
+        if (cueState.playing) cueState.startWall = now() - t;
+        lightingSeekApply(t);
+      }
+    };
   }
-  cueState.playing = playing;
-  ['btn-play', 'tl-playpause'].forEach(function (id) {
-    var b = $id(id);
-    if (!b) return;
-    b.textContent = playing ? (id === 'btn-play' ? '❙❙ PAUSE' : '❙❙') : (id === 'btn-play' ? '▶ PLAY' : '▶');
-    b.classList.toggle('on', playing);
-  });
+  if (id === 'audio') return mediaTrack(masterAudio);
+  if (id.indexOf('screen:') === 0) return mediaTrack(activeVideos[id.slice(7)]);
+  return null;
 }
 
-function seekMaster(t) {
-  t = Math.max(0, Math.min(masterDuration(), t));
-  cueState.elapsed = t;
-  if (cueState.playing) cueState.startWall = performance.now() / 1000 - t;
-  activeVideoList().forEach(function (v) {
-    if (v.duration && isFinite(v.duration) && v.duration > 0) {
-      try { v.currentTime = t % v.duration; } catch (e) {}
-    }
-  });
-  if (cueData) {
-    var cues = cueData.cues, idx = -1;
-    for (var i = cues.length - 1; i >= 0; i--) { if (parseTime(cues[i].time) <= t) { idx = i; break; } }
-    if (idx >= 0) { fireCue(idx); highlightCue(idx); lastCueIdx = idx; }
-  }
-  renderMasterTimelineUI();
+function laneHTML(id, label, trackInner) {
+  return '<div class="tl-lane" data-lane="' + id + '">' +
+    '<div class="tl-lane-label">' + escapeHtml(label) + '</div>' +
+    '<button class="tl-btn" data-act="restart" title="Restart">⏮</button>' +
+    '<button class="tl-btn" data-act="play" title="Play / Pause">▶</button>' +
+    '<div class="tl-lane-track" title="Click or drag to scrub">' + (trackInner || '') + '<div class="tl-lane-fill"></div></div>' +
+    '<div class="tl-lane-time">00:00:00,000 / 00:00:00,000</div></div>';
 }
 
 function renderTimelineLanes() {
   var container = $id('tl-lanes');
   if (!container) return;
-  var keys = Object.keys(manualScreens);
-  container.innerHTML = keys.map(function (k) {
-    return '<div class="tl-lane"><div class="tl-lane-label">' + escapeHtml(manualScreens[k].label) + '</div>' +
-           '<div class="tl-lane-track"><div class="tl-lane-fill" data-key="' + k + '"></div></div></div>';
+  var html = Object.keys(manualScreens).map(function (k) {
+    return laneHTML('screen:' + k, manualScreens[k].label);
   }).join('');
-}
-
-function renderTimelineLightingTicks() {
-  var track = $id('tl-light-track');
-  if (!track) return;
-  if (!cueData) { track.innerHTML = '<div class="tl-lane-fill" id="tl-light-fill"></div>'; return; }
-  var total = totalCueTime || 1;
-  track.innerHTML = '<div class="tl-lane-fill" id="tl-light-fill"></div>' +
-    cueData.cues.map(function (c) {
+  if (cueData) {
+    var total = totalCueTime || 1;
+    html += laneHTML('light', 'Lighting', cueData.cues.map(function (c) {
       var pct = (parseTime(c.time) / total) * 100;
-      return '<div class="tl-tick" style="left:' + pct + '%" title="' + escapeHtml(c.name || '') + '"></div>';
-    }).join('');
+      return '<div class="tl-tick" style="left:' + pct + '%" title="' + escapeHtml((c.name || '') + ' — ' + formatTimecode(parseTime(c.time))) + '"></div>';
+    }).join(''));
+  }
+  if (masterAudio) html += laneHTML('audio', 'Audio');
+  container.innerHTML = html;
+  renderMasterTimelineUI();
+}
+function renderTimelineLightingTicks() { renderTimelineLanes(); }
+
+// Timecode HH:MM:SS,mmm for everything timeline-related.
+function formatTimecode(sec) {
+  var ms = Math.max(0, Math.round((sec || 0) * 1000));
+  var h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60, r = ms % 1000;
+  var p = function (n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; };
+  return p(h, 2) + ':' + p(m, 2) + ':' + p(s, 2) + ',' + p(r, 3);
 }
 
 function renderMasterTimelineUI() {
   if ($id('tl-widget').style.display === 'none') return;
-  var total = masterDuration();
-  var elapsed = cueState.elapsed;
-  $id('tl-scrub-fill').style.width = Math.min(100, (elapsed / total) * 100) + '%';
-  var mins = Math.floor(elapsed / 60), secs = Math.floor(elapsed % 60);
-  var tmins = Math.floor(total / 60), tsecs = Math.floor(total % 60);
-  $id('tl-time').textContent = mins + ':' + (secs < 10 ? '0' : '') + secs + ' / ' + tmins + ':' + (tsecs < 10 ? '0' : '') + tsecs;
-
-  Object.keys(manualScreens).forEach(function (k) {
-    var fill = document.querySelector('.tl-lane-fill[data-key="' + k + '"]');
-    if (!fill) return;
-    var v = activeVideos[k];
-    if (v && v.duration && isFinite(v.duration) && v.duration > 0) {
-      fill.parentElement.parentElement.style.opacity = 1;
-      fill.style.width = ((v.currentTime / v.duration) * 100) + '%';
-    } else {
-      fill.parentElement.parentElement.style.opacity = 0.35;
-      fill.style.width = '0%';
-    }
+  Array.prototype.forEach.call(document.querySelectorAll('#tl-lanes .tl-lane'), function (lane) {
+    var t = trackOf(lane.getAttribute('data-lane'));
+    var dur = t ? t.duration() : 0, cur = t ? t.time() : 0;
+    var playBtn = lane.querySelector('[data-act="play"]');
+    var live = !!t && dur > 0;
+    lane.style.opacity = live ? 1 : 0.45;
+    lane.querySelector('.tl-lane-fill').style.width = live ? Math.min(100, (cur / dur) * 100) + '%' : '0%';
+    lane.querySelector('.tl-lane-time').textContent = formatTimecode(cur) + ' / ' + formatTimecode(dur);
+    var playing = live && t.playing();
+    playBtn.textContent = playing ? '❙❙' : '▶';
+    playBtn.classList.toggle('on', playing);
   });
-
-  var lightFill = $id('tl-light-fill');
-  if (lightFill && cueData) lightFill.style.width = Math.min(100, (elapsed / totalCueTime) * 100) + '%';
 }
 
-// SYNC (transport ⏮) — jump to 00:00, keeping current play/pause state, for
-// every active screen and the lighting cue timeline together.
-$id('tl-sync').addEventListener('click', function () { seekMaster(0); status('Synced to 00:00'); });
-$id('tl-playpause').addEventListener('click', function () { setMasterPlaying(!cueState.playing); });
-
-function scrubFromEvent(e, el) {
-  var rect = el.getBoundingClientRect();
-  var frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-  seekMaster(frac * masterDuration());
+$id('tl-lanes').addEventListener('click', function (e) {
+  var btn = e.target.closest('.tl-btn');
+  if (!btn) return;
+  var lane = btn.closest('.tl-lane');
+  var t = trackOf(lane.getAttribute('data-lane'));
+  if (!t || !(t.duration() > 0)) return;
+  if (btn.getAttribute('data-act') === 'restart') { t.seek(0); if (!t.playing()) t.play(); }
+  else if (t.playing()) t.pause(); else t.play();
+  renderMasterTimelineUI();
+});
+// Master controls: every track jumps to 0 first, then all start in the same
+// tick so visuals, lighting and audio begin together.
+function tlAllTracks() {
+  return Array.prototype.map.call(document.querySelectorAll('#tl-lanes .tl-lane'), function (lane) {
+    return trackOf(lane.getAttribute('data-lane'));
+  }).filter(function (t) { return t && t.duration() > 0; });
 }
-var tlScrubbing = false;
-$id('tl-scrub-wrap').addEventListener('pointerdown', function (e) { tlScrubbing = true; scrubFromEvent(e, this); });
-window.addEventListener('pointermove', function (e) { if (tlScrubbing) scrubFromEvent(e, $id('tl-scrub-wrap')); });
-window.addEventListener('pointerup', function () { tlScrubbing = false; });
-
-$id('btn-play').addEventListener('click', function () {
-  if (!cueData && activeVideoList().length === 0) return;
-  setMasterPlaying(!cueState.playing);
+$id('tl-master-restart').addEventListener('click', function () {
+  var tracks = tlAllTracks();
+  tracks.forEach(function (t) { t.pause(); t.seek(0); });
+  tracks.forEach(function (t) { t.play(); });
+  renderMasterTimelineUI();
+  status('Restarted ' + tracks.length + ' track(s) at 00:00:00,000');
 });
-
-$id('btn-stop').addEventListener('click', function () {
-  setMasterPlaying(false);
-  seekMaster(0);
-  document.querySelectorAll('.crow').forEach(function (r) { r.classList.remove('playing', 'next'); });
+$id('tl-master-play').addEventListener('click', function () {
+  var tracks = tlAllTracks();
+  tracks.forEach(function (t) { t.play(); });
+  renderMasterTimelineUI();
 });
-
-$id('cue-progress-wrap').addEventListener('click', function (e) {
-  if (!cueData) return;
-  seekMaster((e.offsetX / this.offsetWidth) * totalCueTime);
+$id('tl-master-pause').addEventListener('click', function () {
+  tlAllTracks().forEach(function (t) { t.pause(); });
+  renderMasterTimelineUI();
 });
+var tlScrubTrack = null;
+function tlScrubTo(e) {
+  var lane = tlScrubTrack.closest('.tl-lane');
+  var t = trackOf(lane.getAttribute('data-lane'));
+  if (!t || !(t.duration() > 0)) return;
+  var rect = tlScrubTrack.getBoundingClientRect();
+  t.seek(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * t.duration());
+  renderMasterTimelineUI();
+}
+$id('tl-lanes').addEventListener('pointerdown', function (e) {
+  var tr = e.target.closest('.tl-lane-track');
+  if (!tr) return;
+  tlScrubTrack = tr; tlScrubTo(e);
+});
+window.addEventListener('pointermove', function (e) { if (tlScrubTrack) tlScrubTo(e); });
+window.addEventListener('pointerup', function () { tlScrubTrack = null; });
 
 function highlightCue(idx) {
   document.querySelectorAll('.crow').forEach(function (r, i) {
@@ -3217,12 +4074,6 @@ function updateCueTimeline() {
   var elapsed = cueState.elapsed;
 
   if (cueData && cueData.cues) {
-    // Legacy cue-panel progress bar (kept alongside the master timeline).
-    var pct = Math.min(100, elapsed / totalCueTime * 100);
-    $id('cue-bar-fill').style.width = pct + '%';
-    var mins = Math.floor(elapsed / 60), secs = Math.floor(elapsed % 60);
-    $id('cue-time-display').textContent = mins + ':' + (secs < 10 ? '0' : '') + secs;
-
     if (cueState.playing) {
       // Fire cues as we cross their timestamps
       var cues = cueData.cues, curIdx = -1;
@@ -3237,10 +4088,10 @@ function updateCueTimeline() {
     }
   }
 
-  // Auto stop once everything (cues + all active video loops) has had time
-  // to play through at least once.
-  if (cueState.playing && elapsed >= masterDuration() + 2) {
-    setMasterPlaying(false);
+  // Lighting track stops at its last cue (+1s).
+  if (cueState.playing && cueData && elapsed >= (totalCueTime || 0) + 1) {
+    cueState.playing = false;
+    cueState.elapsed = totalCueTime || 0;
   }
 
   renderMasterTimelineUI();
@@ -3452,9 +4303,225 @@ document.querySelectorAll('[data-view]').forEach(function (btn) {
   btn.addEventListener('click', function () {
     document.querySelectorAll('[data-view]').forEach(function (b) { b.classList.remove('on'); });
     this.classList.add('on');
+    mainViewSel = this.getAttribute('data-view');
+    var selEl = document.querySelector('select[data-slot="0"]');
+    if (selEl) selEl.value = mainViewSel;
     var v = VIEWS[this.getAttribute('data-view')];
     if (v) fly = { theta: v.theta, phi: v.phi, r: v.r, t: new THREE.Vector3(v.tx, v.ty, v.tz), p: 0 };
   });
+});
+
+// ── MULTI-VIEW (1/2/3/4 SIMULTANEOUS VIEWPORTS) ─────────────────────────────────
+// Slot 0 stays the existing free-orbit `camera` (mouse drag/wheel, preset-view
+// flights) so nothing about single-view use changes. Slots 1-3 are read-only
+// preset-angle cameras — each just snaps to a VIEWS entry every frame, no
+// interactivity of its own — rendered into their own region of the SAME canvas
+// via renderer.setViewport/setScissor (the standard three.js multi-viewport
+// pattern), rather than standing up separate canvases/WebGL contexts per view.
+var LAYOUTS = {
+  1: [ { x: 0,   y: 0,   w: 1,    h: 1   } ],
+  2: [ { x: 0,   y: 0,   w: .5,   h: 1   }, { x: .5,  y: 0,  w: .5,   h: 1   } ],
+  3: [ { x: 0,   y: 0,   w: 2/3,  h: 1   }, { x: 2/3, y: 0,  w: 1/3,  h: .5  }, { x: 2/3, y: .5, w: 1/3, h: .5 } ],
+  4: [ { x: 0,   y: 0,   w: .5,   h: .5  }, { x: .5,  y: 0,  w: .5,   h: .5  }, { x: 0,   y: .5, w: .5,  h: .5 }, { x: .5, y: .5, w: .5, h: .5 } ]
+};
+var currentLayout = 1;
+// Default assignment gives "different angles" out of the box per slot; index 0
+// is unused (slot 0 is always the free-orbit main camera).
+var viewportPreset = [null, 'top', 'side', 'foh'];
+var extraCameras = [null, 1, 2, 3].map(function (i) { return i ? new THREE.PerspectiveCamera(42, 1, 0.1, 2000) : null; });
+
+function applyPresetToCamera(cam, key) {
+  var v = VIEWS[key];
+  if (!v || !cam) return;
+  cam.position.set(
+    v.r * Math.sin(v.phi) * Math.sin(v.theta) + v.tx,
+    v.r * Math.cos(v.phi) + v.ty,
+    v.r * Math.sin(v.phi) * Math.cos(v.theta) + v.tz
+  );
+  cam.lookAt(v.tx, v.ty, v.tz);
+}
+
+var mainViewSel = 'orbit';
+
+function updateViewportOverlays() {
+  var host = $id('viewport-overlays');
+  if (!host) return;
+  var rects = LAYOUTS[currentLayout];
+  if (rects.length === 1) { host.innerHTML = ''; return; }
+  host.innerHTML = rects.map(function (r, i) {
+    var style = 'left:' + (r.x * 100) + '%;top:' + (r.y * 100) + '%;width:' + (r.w * 100) + '%;height:' + (r.h * 100) + '%';
+    var cls = 'vp-pane' + (r.x === 0 ? ' at-left' : '');
+    var sel0 = i === 0 ? mainViewSel : viewportPreset[i];
+    var opts = (i === 0 ? '<option value="orbit"' + (sel0 === 'orbit' ? ' selected' : '') + '>ORBIT</option>' : '') +
+      ['front', 'top', 'side', 'foh'].map(function (k) {
+        return '<option value="' + k + '"' + (sel0 === k ? ' selected' : '') + '>' + k.toUpperCase() + '</option>';
+      }).join('');
+    return '<div class="' + cls + '" style="' + style + '">' +
+      '<div class="vp-pane-label"><select data-slot="' + i + '">' + opts + '</select></div></div>';
+  }).join('');
+  Array.prototype.forEach.call(host.querySelectorAll('select[data-slot]'), function (sel) {
+    sel.addEventListener('change', function () {
+      var slot = parseInt(this.getAttribute('data-slot'), 10);
+      if (slot === 0) {
+        mainViewSel = this.value;
+        var v = VIEWS[this.value];
+        if (v) {
+          fly = { theta: v.theta, phi: v.phi, r: v.r, t: new THREE.Vector3(v.tx, v.ty, v.tz), p: 0 };
+          document.querySelectorAll('[data-view]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-view') === mainViewSel); });
+        }
+      } else {
+        viewportPreset[slot] = this.value;
+      }
+    });
+  });
+}
+
+document.querySelectorAll('[data-layout]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    document.querySelectorAll('[data-layout]').forEach(function (b) { b.classList.remove('on'); });
+    this.classList.add('on');
+    currentLayout = parseInt(this.getAttribute('data-layout'), 10);
+    updateViewportOverlays();
+    // Screen labels/hover are only projected correctly against slot 0's
+    // rectangle (see renderViewports) — hiding them the rest of the time
+    // avoids labels drifting over the wrong viewport in the split layouts.
+    Object.keys(manualScreens).forEach(function (k) {
+      var el = manualScreens[k].labelEl;
+      if (el) el.style.display = currentLayout === 1 ? '' : 'none';
+    });
+  });
+});
+
+// Renders every active viewport into its own region of the one shared canvas.
+// Slot 0 (main, free-orbit) always renders; slots 1-3 render only when the
+// current layout includes them.
+function renderViewports() {
+  var W = renderer.domElement.width, H = renderer.domElement.height;
+  var rects = LAYOUTS[currentLayout];
+  renderer.setScissorTest(rects.length > 1);
+  for (var i = 0; i < rects.length; i++) {
+    var r = rects[i];
+    var px = Math.round(r.x * W), pw = Math.round(r.w * W);
+    var pyTop = Math.round(r.y * H), ph = Math.round(r.h * H);
+    var pyGL = H - pyTop - ph; // WebGL viewport/scissor origin is bottom-left
+    renderer.setViewport(px, pyGL, pw, ph);
+    renderer.setScissor(px, pyGL, pw, ph);
+    var cam = camera;
+    if (i > 0) {
+      cam = extraCameras[i];
+      applyPresetToCamera(cam, viewportPreset[i]);
+    }
+    cam.aspect = pw / ph;
+    cam.updateProjectionMatrix();
+    renderer.render(scene, cam);
+  }
+  renderer.setScissorTest(false);
+}
+
+// ── SUN POSITION / TIME OF DAY ───────────────────────────────────────────────
+// Repurposes the existing `keyLight` (normally a fixed moody "studio" light)
+// into a literal sun when enabled — off by default, so it never changes the
+// look of an existing project unless explicitly turned on. Useful for outdoor
+// daytime festival stages, where the sun's real angle/color matters for previz
+// the way it doesn't for an indoor/night show.
+var sunEnabled = false;
+var STUDIO_KEYLIGHT = { color: 0x182848, intensity: 0.75, pos: [0, 30, 50], target: [0, 14, 0] };
+var STUDIO_AMBIENT  = { color: 0x202428, intensity: 0.8 };
+
+// Low-precision solar position (~0.01° accuracy) — standard published
+// astronomical formulas (Julian date → mean longitude/anomaly → ecliptic
+// longitude → right ascension/declination → hour angle → altitude/azimuth),
+// not tied to any particular library.
+function computeSunPosition(utcDate, lat, lon) {
+  var rad = Math.PI / 180;
+  var JD = utcDate.getTime() / 86400000 + 2440587.5;
+  var n = JD - 2451545.0;
+  var L = ((280.460 + 0.9856474 * n) % 360 + 360) % 360;
+  var g = ((357.528 + 0.9856003 * n) % 360 + 360) % 360;
+  var lam = L + 1.915 * Math.sin(g * rad) + 0.020 * Math.sin(2 * g * rad);
+  var eps = 23.439 - 0.0000004 * n;
+  var alphaDeg = Math.atan2(Math.cos(eps * rad) * Math.sin(lam * rad), Math.cos(lam * rad)) / rad;
+  var delta = Math.asin(Math.sin(eps * rad) * Math.sin(lam * rad));
+  var GMST = ((280.46061837 + 360.98564736629 * n) % 360 + 360) % 360;
+  var LST = ((GMST + lon) % 360 + 360) % 360;
+  var H = (((LST - alphaDeg + 540) % 360) - 180) * rad; // hour angle, -180..180deg
+  var latR = lat * rad;
+  var sinAlt = Math.sin(latR) * Math.sin(delta) + Math.cos(latR) * Math.cos(delta) * Math.cos(H);
+  var alt = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+  var cosAz = (Math.sin(delta) - Math.sin(alt) * Math.sin(latR)) / (Math.cos(alt) * Math.cos(latR));
+  var az = Math.acos(Math.max(-1, Math.min(1, cosAz)));
+  if (Math.sin(H) > 0) az = 2 * Math.PI - az;
+  return { altitude: alt / rad, azimuth: az / rad };
+}
+
+function applySunPosition() {
+  if (!sunEnabled) return;
+  var parts = ($id('sun-date').value || '2026-07-15').split('-').map(Number);
+  var hourFloat = parseFloat($id('sun-time').value) || 0;
+  var lat = parseFloat($id('sun-lat').value) || 0;
+  var lon = parseFloat($id('sun-lon').value) || 0;
+  var heading = parseFloat($id('sun-heading').value) || 0;
+  var utcDate = new Date(Date.UTC(parts[0], (parts[1] || 1) - 1, parts[2] || 1, Math.floor(hourFloat), Math.round((hourFloat % 1) * 60)));
+
+  var sun = computeSunPosition(utcDate, lat, lon);
+  var altRad = sun.altitude * Math.PI / 180;
+  var azRad  = (sun.azimuth + heading) * Math.PI / 180;
+  var dist = 220;
+  keyLight.position.set(
+    dist * Math.cos(altRad) * Math.sin(azRad),
+    dist * Math.max(Math.sin(altRad), 0.02),
+    dist * Math.cos(altRad) * Math.cos(azRad)
+  );
+  keyLight.target.position.set(0, 10, 0);
+
+  // Below -6deg: astronomical night, dim cool fill only. -6..8deg: golden
+  // hour, ramping warm color/intensity. Above 8deg: toward bright neutral
+  // midday sun, capped at 40deg so it doesn't keep climbing indefinitely.
+  var altDeg = sun.altitude, color, intensity, ambI;
+  if (altDeg <= -6) {
+    color = 0x1a2440; intensity = 0.15; ambI = 0.35;
+  } else if (altDeg <= 8) {
+    var t1 = (altDeg + 6) / 14;
+    color = new THREE.Color(0x1a2440).lerp(new THREE.Color(0xff9a4d), t1).getHex();
+    intensity = 0.15 + t1 * 1.05;
+    ambI = 0.35 + t1 * 0.35;
+  } else {
+    var t2 = Math.min(1, (altDeg - 8) / 40);
+    color = new THREE.Color(0xff9a4d).lerp(new THREE.Color(0xfff3e0), t2).getHex();
+    intensity = 1.2 + t2 * 0.4;
+    ambI = 0.7 + t2 * 0.3;
+  }
+  keyLight.color.setHex(color);
+  keyLight.intensity = intensity;
+  ambientLight.intensity = ambI;
+
+  $id('sun-readout').textContent = 'Altitude ' + altDeg.toFixed(1) + '°  Azimuth ' + sun.azimuth.toFixed(1) + '°' +
+    (altDeg <= -6 ? '  (night)' : altDeg <= 8 ? '  (golden hour)' : '  (daylight)');
+}
+
+$id('btn-sun-toggle').addEventListener('click', function () {
+  sunEnabled = !sunEnabled;
+  this.classList.toggle('on', sunEnabled);
+  if (sunEnabled) {
+    applySunPosition();
+  } else {
+    keyLight.color.setHex(STUDIO_KEYLIGHT.color);
+    keyLight.intensity = STUDIO_KEYLIGHT.intensity;
+    keyLight.position.set(STUDIO_KEYLIGHT.pos[0], STUDIO_KEYLIGHT.pos[1], STUDIO_KEYLIGHT.pos[2]);
+    keyLight.target.position.set(STUDIO_KEYLIGHT.target[0], STUDIO_KEYLIGHT.target[1], STUDIO_KEYLIGHT.target[2]);
+    ambientLight.color.setHex(STUDIO_AMBIENT.color);
+    ambientLight.intensity = STUDIO_AMBIENT.intensity;
+    $id('sun-readout').textContent = 'Sun position off — using default studio lighting';
+  }
+});
+['sun-date', 'sun-lat', 'sun-lon', 'sun-heading'].forEach(function (id) {
+  $id(id).addEventListener('input', applySunPosition);
+});
+$id('sun-time').addEventListener('input', function () {
+  var h = parseFloat(this.value);
+  var hh = Math.floor(h), mm = Math.round((h % 1) * 60);
+  $id('sun-time-label').textContent = 'Time — ' + (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+  applySunPosition();
 });
 
 // ── MINIMAP ───────────────────────────────────────────────────────────────────
@@ -3502,7 +4569,13 @@ function renderMinimap() {
   var scale = pxRadius / range;
   function toPx(x, z) { return { x: cx + (x - cx0) * scale, y: cy - (z - cz0) * scale }; }
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  // Reads the live theme variables rather than hardcoded colors — otherwise a
+  // white-on-transparent guide ring/outline would vanish against light mode's
+  // cream background.
+  var themeInk = getComputedStyle(document.documentElement).getPropertyValue('--ink-1').trim() || '#fff';
+  var themeAccent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#5aa0ff';
+
+  ctx.strokeStyle = hexToRgba(themeInk, 0.1);
   ctx.lineWidth = 1;
   [0.33, 0.66, 1.0].forEach(function (f) {
     ctx.beginPath();
@@ -3512,7 +4585,7 @@ function renderMinimap() {
 
   if (b) {
     var p1 = toPx(b.xMin, b.zMin), p2 = toPx(b.xMax, b.zMax);
-    ctx.strokeStyle = 'rgba(90,160,255,0.85)';
+    ctx.strokeStyle = themeAccent;
     ctx.lineWidth = 1.5;
     ctx.strokeRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y), Math.abs(p2.x - p1.x), Math.abs(p2.y - p1.y));
   }
@@ -3523,13 +4596,13 @@ function renderMinimap() {
   if (facing.lengthSq() > 0.0001) facing.normalize(); else facing.set(0, 0, -1);
   var headPx = { x: camPx.x + facing.x * 14, y: camPx.y - facing.z * 14 };
 
-  ctx.strokeStyle = '#5aa0ff';
+  ctx.strokeStyle = themeAccent;
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(camPx.x, camPx.y); ctx.lineTo(headPx.x, headPx.y); ctx.stroke();
 
-  ctx.fillStyle = '#5aa0ff';
+  ctx.fillStyle = themeAccent;
   ctx.beginPath(); ctx.arc(camPx.x, camPx.y, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.strokeStyle = hexToRgba(themeInk, 0.6);
   ctx.lineWidth = 1;
   ctx.stroke();
 
@@ -3559,15 +4632,15 @@ function animate() {
   updateCueTimeline();
   updateCam();
   checkHover();
-  updateScreenLabelPositions();
+  if (currentLayout === 1) updateScreenLabelPositions();
   renderMinimap();
   updateCrowd(performance.now() / 1000);
-  renderer.render(scene, camera);
+  renderViewports();
 }
 
 window.addEventListener('resize', function () {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
+  // Per-viewport aspect is recomputed every frame in renderViewports() from
+  // the current layout rects, so resize only needs to resize the canvas itself.
   renderer.setSize(innerWidth, innerHeight);
 });
 
