@@ -5337,8 +5337,22 @@ animate();
       clip.preload = 'auto';
       clip.loop = true;
       clip.muted = true;
+      clip.defaultMuted = true;
+      clip.setAttribute('muted', '');
+      clip.setAttribute('playsinline', '');
       clip.playsInline = true;
-      clip.addEventListener('loadeddata', function () {
+
+      var playButton = document.createElement('button');
+      playButton.type = 'button';
+      playButton.className = 'btn';
+      playButton.textContent = 'Play Knicks video';
+      playButton.style.cssText = 'position:fixed;z-index:11;top:90px;left:50%;transform:translateX(-50%);width:auto;min-height:44px;padding:8px 16px;white-space:nowrap';
+      document.body.appendChild(playButton);
+      var textureApplied = false;
+
+      function applyClipTexture() {
+        if (textureApplied || clip.readyState < 2 || !clip.videoWidth) return;
+        textureApplied = true;
         var texture = new THREE.VideoTexture(clip);
         texture.minFilter = texture.magFilter = THREE.LinearFilter;
         activeVideos["venue-FF"] = clip;
@@ -5347,14 +5361,27 @@ animate();
         });
         markScreenLoaded('venue-FF', 'Knicks Hype');
         refreshTimeline();
+      }
+
+      function startClip() {
+        if (clip.error) clip.load();
         clip.play().catch(function () {
-          status('Tap Play in the timeline to start the Knicks preview.');
+          status('Tap Play Knicks video to start the Full Face clip.');
         });
-      }, { once: true });
+      }
+
+      playButton.addEventListener('click', startClip);
+      clip.addEventListener('loadeddata', applyClipTexture);
+      clip.addEventListener('playing', function () {
+        applyClipTexture();
+        playButton.remove();
+        status('Playing Knicks Hype · Full Face');
+      });
       clip.addEventListener('error', function () {
-        status('Could not load the Knicks Full Face video.');
-      }, { once: true });
+        status('Could not load the Full Face clip. Tap Play Knicks video to retry.');
+      });
       clip.src = './knicks-ff.mp4';
+      startClip();
     } catch (error) {
       console.error(error);
       status('Could not open the Knicks preview.');
