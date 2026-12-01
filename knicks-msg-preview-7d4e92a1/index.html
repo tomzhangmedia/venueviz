@@ -5333,14 +5333,34 @@ animate();
       var f = new File(chunks, 'MSG_venue_package.zip', { type: 'application/zip' });
       await loadVenuePackage(f);
       if (!venueState || !screens["venue-FF"]) return;
-      var clip = document.createElement('video');
-      clip.preload = 'auto';
-      clip.loop = true;
-      clip.muted = true;
-      clip.defaultMuted = true;
-      clip.setAttribute('muted', '');
-      clip.setAttribute('playsinline', '');
-      clip.playsInline = true;
+      // All Knicks clips share one length (53.53 s, 30 fps) and play in lockstep.
+      var CLIPS = [
+        { key: 'venue-FF',   label: 'FF',   src: './knicks-ff.mp4' },
+        { key: 'venue-VB',   label: 'VB',   src: './knicks-vb.mp4' },
+        { key: 'venue-CSC',  label: 'CSC',  src: './knicks-csc.mp4' },
+        { key: 'venue-CSL',  label: 'CSL',  src: './knicks-csl.mp4' },
+        { key: 'venue-CSR',  label: 'CSR',  src: './knicks-csr.mp4' },
+        { key: 'venue-URIB', label: 'URIB', src: './knicks-urib.mp4' },
+        { key: 'venue-LRIB', label: 'LRIB', src: './knicks-lrib.mp4' }
+      ].filter(function (c) { return !!screens[c.key]; });
+
+      CLIPS.forEach(function (c) {
+        var v = document.createElement('video');
+        v.preload = 'auto';
+        v.loop = true;
+        v.muted = true;
+        v.defaultMuted = true;
+        v.setAttribute('muted', '');
+        v.setAttribute('playsinline', '');
+        v.playsInline = true;
+        c.video = v;
+        c.textureApplied = false;
+        c.ready = new Promise(function (resolve) {
+          v.addEventListener('loadeddata', resolve, { once: true });
+          v.addEventListener('error', resolve, { once: true });
+        });
+      });
+      var master = CLIPS[0].video;
 
       var playButton = document.createElement('button');
       playButton.type = 'button';
@@ -5348,40 +5368,71 @@ animate();
       playButton.textContent = 'Play Knicks video';
       playButton.style.cssText = 'position:fixed;z-index:11;top:90px;left:50%;transform:translateX(-50%);width:auto;min-height:44px;padding:8px 16px;white-space:nowrap';
       document.body.appendChild(playButton);
-      var textureApplied = false;
 
-      function applyClipTexture() {
-        if (textureApplied || clip.readyState < 2 || !clip.videoWidth) return;
-        textureApplied = true;
-        var texture = new THREE.VideoTexture(clip);
+      function applyClipTexture(c) {
+        var v = c.video;
+        if (c.textureApplied || v.readyState < 2 || !v.videoWidth) return;
+        c.textureApplied = true;
+        var texture = new THREE.VideoTexture(v);
         texture.minFilter = texture.magFilter = THREE.LinearFilter;
-        activeVideos["venue-FF"] = clip;
-        applyTextureToKeys(texture, ['venue-FF'], {
-          pixW: clip.videoWidth, pixH: clip.videoHeight, fileName: 'Knicks Hype'
+        activeVideos[c.key] = v;
+        applyTextureToKeys(texture, [c.key], {
+          pixW: v.videoWidth, pixH: v.videoHeight, fileName: 'Knicks Hype'
         });
-        markScreenLoaded('venue-FF', 'Knicks Hype');
+        markScreenLoaded(c.key, 'Knicks Hype');
+      }
+
+      var started = false;
+      function startClips() {
+        CLIPS.forEach(function (c) {
+          if (c.video.error) c.video.load();
+          if (!started) { try { c.video.currentTime = 0; } catch (e) {} }
+        });
+        Promise.all(CLIPS.map(function (c) {
+          return c.video.play().catch(function () { return 'blocked'; });
+        })).then(function (r) {
+          if (r.indexOf('blocked') >= 0) status('Tap Play Knicks video to start the clips.');
+        });
+      }
+
+      // Keep every board locked to the Full Face clip.
+      setInterval(function () {
+        if (master.paused) return;
+        CLIPS.slice(1).forEach(function (c) {
+          var v = c.video;
+          if (v.readyState >= 2 && Math.abs(v.currentTime - master.currentTime) > 0.1) v.currentTime = master.currentTime;
+        });
+      }, 1000);
+
+      playButton.addEventListener('click', startClips);
+      master.addEventListener('playing', function () {
+        started = true;
+        CLIPS.forEach(applyClipTexture);
         refreshTimeline();
-      }
-
-      function startClip() {
-        if (clip.error) clip.load();
-        clip.play().catch(function () {
-          status('Tap Play Knicks video to start the Full Face clip.');
-        });
-      }
-
-      playButton.addEventListener('click', startClip);
-      clip.addEventListener('loadeddata', applyClipTexture);
-      clip.addEventListener('playing', function () {
-        applyClipTexture();
         playButton.remove();
-        status('Playing Knicks Hype · Full Face');
+        status('Playing Knicks Hype · ' + CLIPS.map(function (c) { return c.label; }).join(' / '));
       });
-      clip.addEventListener('error', function () {
-        status('Could not load the Full Face clip. Tap Play Knicks video to retry.');
-      });
-      clip.src = './knicks-ff.mp4';
-      startClip();
+
+      // Preload every clip fully before starting, so all boards begin together.
+      var loaded = 0;
+      status('Preloading Knicks clips… 0/' + CLIPS.length);
+      await Promise.all(CLIPS.map(async function (c) {
+        try {
+          var res = await fetch(c.src);
+          if (!res.ok) throw new Error(c.src + ' ' + res.status);
+          var blob = await res.blob();
+          c.video.src = URL.createObjectURL(new Blob([blob], { type: 'video/mp4' }));
+        } catch (err) {
+          console.error(err);
+          c.video.src = c.src;
+        }
+        loaded++;
+        status('Preloading Knicks clips… ' + loaded + '/' + CLIPS.length);
+      }));
+      await Promise.race([Promise.all(CLIPS.map(function (c) { return c.ready; })), new Promise(function (r) { setTimeout(r, 15000); })]);
+      CLIPS.forEach(applyClipTexture);
+      refreshTimeline();
+      startClips();
     } catch (error) {
       console.error(error);
       status('Could not open the Knicks preview.');
