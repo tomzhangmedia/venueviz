@@ -5383,16 +5383,22 @@ animate();
       }
 
       var started = false;
+      // FF (master) starts as soon as it streams; every other board joins in sync once it has downloaded.
       function startClips() {
-        CLIPS.forEach(function (c) {
-          if (c.video.error) c.video.load();
-          if (!started) { try { c.video.currentTime = 0; } catch (e) {} }
+        if (master.error) master.load();
+        master.play().catch(function () {
+          status('Tap Play Knicks video to start the clips.');
         });
-        Promise.all(CLIPS.map(function (c) {
-          return c.video.play().catch(function () { return 'blocked'; });
-        })).then(function (r) {
-          if (r.indexOf('blocked') >= 0) status('Tap Play Knicks video to start the clips.');
-        });
+        CLIPS.slice(1).forEach(joinClip);
+      }
+      function joinClip(c) {
+        if (!c.downloaded || master.paused) return;
+        var v = c.video;
+        applyClipTexture(c);
+        try { v.currentTime = master.currentTime; } catch (e) {}
+        v.play().catch(function () {});
+        refreshTimeline();
+        status('Playing Knicks Hype · ' + CLIPS.filter(function (x) { return x === CLIPS[0] || (x.downloaded && !x.video.paused); }).map(function (x) { return x.label; }).join(' / '));
       }
 
       // Keep every board locked to the Full Face clip.
@@ -5407,16 +5413,18 @@ animate();
       playButton.addEventListener('click', startClips);
       master.addEventListener('playing', function () {
         started = true;
-        CLIPS.forEach(applyClipTexture);
+        applyClipTexture(CLIPS[0]);
         refreshTimeline();
         playButton.remove();
-        status('Playing Knicks Hype · ' + CLIPS.map(function (c) { return c.label; }).join(' / '));
+        status('Playing Knicks Hype · FF (loading the other boards…)');
+        CLIPS.slice(1).forEach(joinClip);
       });
 
-      // Preload every clip fully before starting, so all boards begin together.
-      var loaded = 0;
-      status('Preloading Knicks clips… 0/' + CLIPS.length);
-      await Promise.all(CLIPS.map(async function (c) {
+      // FF streams straight into playback; the smaller boards download in parallel and join in sync.
+      master.src = CLIPS[0].src;
+      CLIPS[0].downloaded = true;
+      startClips();
+      CLIPS.slice(1).forEach(async function (c) {
         try {
           var res = await fetch(c.src);
           if (!res.ok) throw new Error(c.src + ' ' + res.status);
@@ -5426,13 +5434,10 @@ animate();
           console.error(err);
           c.video.src = c.src;
         }
-        loaded++;
-        status('Preloading Knicks clips… ' + loaded + '/' + CLIPS.length);
-      }));
-      await Promise.race([Promise.all(CLIPS.map(function (c) { return c.ready; })), new Promise(function (r) { setTimeout(r, 15000); })]);
-      CLIPS.forEach(applyClipTexture);
-      refreshTimeline();
-      startClips();
+        await Promise.race([c.ready, new Promise(function (r) { setTimeout(r, 15000); })]);
+        c.downloaded = true;
+        joinClip(c);
+      });
     } catch (error) {
       console.error(error);
       status('Could not open the Knicks preview.');
