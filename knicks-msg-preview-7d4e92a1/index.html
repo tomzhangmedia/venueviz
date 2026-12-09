@@ -5317,7 +5317,7 @@ animate();
   async function go() {
     status('Downloading Madison Square Garden…');
     try {
-      var response = await fetch('./msg-arena.zip');
+      var response = await fetch('./msg-arena-ribbon-fix.zip');
       if (!response.ok) throw new Error('Arena request failed: ' + response.status);
       var reader = response.body.getReader();
       var size = Number(response.headers.get('content-length'));
